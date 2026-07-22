@@ -4,18 +4,19 @@ Guidance for AI agents working in the Elegant JSON:API Toolkit monorepo (package
 
 ## Read this first
 
-**All code conventions, project layout, setup and commands live in [CONTRIBUTING.md](./CONTRIBUTING.md). Follow them.** This file only adds the operational rules specific to agents.
+**All code conventions, project layout, setup, and commands live in [CONTRIBUTING.md](./CONTRIBUTING.md). Follow them.** This file only adds the operational rules specific to agents.
 
 ## Operational rules
 
 - **Use nub for everything you run.** `nub install`, `nub run <script>`, `nubx <bin>` instead of `npx`/`pnpm exec`, `nub view <pkg> <field>` for registry queries. npm/yarn are blocked (`preinstall` guard); pnpm exists only as the lockfile/config format nub speaks. Git hooks and CI run through nub too.
 - **Node 26 is required for development.** If the shell's default Node differs, `nub node install` provisions the right one from `.nvmrc`. Published packages may support older Node versions (support matrix pending — see CONTRIBUTING.md → "Versioning & publishing"): do not assume Node-26-only APIs inside `packages/*` without checking that package's `engines`.
-- **English only** in code, comments, docs and commit messages — this repo will be public.
-- **Conventional Commits**, enforced by commitlint on the `commit-msg` hook.
+- **English only** in code, comments, docs, and commit messages — this repo will be public.
+- **Conventional Commits**, enforced by `commitlint` on the `commit-msg` hook.
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly.
-- **Never silence a linter to make an error go away.** Do not disable, downgrade or `// eslint-disable` a rule (TypeScript, ESLint, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, STOP and ask first: explain the conflict and the options.
-- **Keep the catalog lean.** `pnpm-workspace.yaml` catalogs hold ONLY deps shared by 2+ workspace packages; single-consumer deps are pinned in their own `package.json`. When installing or bumping, move deps into/out of the catalog accordingly.
-- **Do not create a `.prettierignore`.** It would silently couple oxfmt and Prettier again — the scope/ignore design is documented in `prettier.config.ts` and `oxfmt.config.ts`.
+- **Never silence a linter to make an error go away.** Do not disable, downgrade or `// eslint-disable` a rule (TypeScript, ESLint, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, stop and ask first: explain the conflict and the options.
+- **Keep the catalog lean.** `pnpm-workspace.yaml` catalogs hold ONLY dependencies shared by 2+ workspace packages; single-consumer dependencies are pinned in their own `package.json`. When installing or bumping, move dependencies into/out of the catalog accordingly.
+- **Keep private references out of the shipped code.** Do not put references to private files/projects/references not publicly available.
+- **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
 
 ## Formatter split (the non-obvious part)
 
