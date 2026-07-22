@@ -40,7 +40,6 @@ const OXFMT_FILE_EXTENSIONS = [
  */
 const SUPPORTED_OVERLAP_FILE_EXTENSIONS: (typeof OXFMT_FILE_EXTENSIONS)[number][] = [
   //
-
   'md',
 ];
 
@@ -60,7 +59,11 @@ export default {
   printWidth: 120,
   endOfLine: 'lf',
 
-  plugins: ['prettier-plugin-sh'],
+  xmlWhitespaceSensitivity: 'preserve',
+
+  iniSpaceAroundEquals: true,
+
+  plugins: ['prettier-plugin-sh', 'prettier-plugin-ini', '@prettier/plugin-xml'],
 
   overrides: [
     // Oxfmt's territory: these files are only formatted if they start with a `/** @prettier */` pragma comment,
@@ -82,6 +85,14 @@ export default {
       options: {
         // Re-enabled to be formatted by Oxfmt and Prettier
         requirePragma: false,
+      },
+    },
+
+    {
+      files: ['.npmrc'],
+      options: {
+        parser: 'ini',
+        iniSpaceAroundEquals: false,
       },
     },
   ],
