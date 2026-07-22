@@ -1,0 +1,38 @@
+# AGENTS.md
+
+Guidance for AI agents working in the Elegant JSON:API Toolkit monorepo (packages to work with the [JSON:API spec](https://jsonapi.org), eventually published under the `@elegantech` scope).
+
+## Read this first
+
+**All code conventions, project layout, setup and commands live in [CONTRIBUTING.md](./CONTRIBUTING.md). Follow them.** This file only adds the operational rules specific to agents.
+
+## Operational rules
+
+- **Use nub for everything you run.** `nub install`, `nub run <script>`, `nubx <bin>` instead of `npx`/`pnpm exec`, `nub view <pkg> <field>` for registry queries. npm/yarn are blocked (`preinstall` guard); pnpm exists only as the lockfile/config format nub speaks. Git hooks and CI run through nub too.
+- **Node 26 is required for development.** If the shell's default Node differs, `nub node install` provisions the right one from `.nvmrc`. Published packages may support older Node versions (support matrix pending — see CONTRIBUTING.md → "Versioning & publishing"): do not assume Node-26-only APIs inside `packages/*` without checking that package's `engines`.
+- **English only** in code, comments, docs and commit messages — this repo will be public.
+- **Conventional Commits**, enforced by commitlint on the `commit-msg` hook.
+- **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly.
+- **Never silence a linter to make an error go away.** Do not disable, downgrade or `// eslint-disable` a rule (TypeScript, ESLint, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, STOP and ask first: explain the conflict and the options.
+- **Keep the catalog lean.** `pnpm-workspace.yaml` catalogs hold ONLY deps shared by 2+ workspace packages; single-consumer deps are pinned in their own `package.json`. When installing or bumping, move deps into/out of the catalog accordingly.
+- **Do not create a `.prettierignore`.** It would silently couple oxfmt and Prettier again — the scope/ignore design is documented in `prettier.config.ts` and `oxfmt.config.ts`.
+
+## Formatter split (the non-obvious part)
+
+The pipeline order is oxlint → ESLint → oxfmt → Prettier, and each formatter's scope is encoded in its config (no CLI flags or script globs): oxfmt owns everything it supports (including Markdown structure and its js/json code fences); Prettier formats the rest — shell scripts, ignore files, the sh/bash fences inside Markdown — with oxfmt's exclusive territory gated by a `requirePragma` override in `prettier.config.ts` (the repo's pragma standard is `/** @prettier */`, and none exist today on purpose).
+
+Known gotcha: editor/stdin formatting silently skips `oxfmt.config.ts` (oxfmt won't format its own config that way) — format it via CLI: `nubx oxfmt oxfmt.config.ts`.
+
+## Portless (local dev URLs)
+
+Apps are served through [portless](https://www.npmjs.com/package/portless) (a pinned devDependency): each app's `dev` script is `portless` plus a `"portless"` key in its `package.json`. Root `nub run dev` starts the proxy on port `1355` via `scripts/pre-portless.sh`, then `turbo run dev`; `PORTLESS=0 nub run dev` bypasses it.
+
+## Quick map
+
+| Need to…                         | Look at                                               |
+| -------------------------------- | ----------------------------------------------------- |
+| Add a package                    | CONTRIBUTING.md → "Adding a package"                  |
+| Change shared TS config          | `packages/tsconfigs/` (TS 7 via `catalog:`)           |
+| Understand lint/format scopes    | `prettier.config.ts`, `oxfmt.config.ts`, CONTRIBUTING |
+| Change task pipelines / caching  | `turbo.json` (package tasks over root tasks)          |
+| Change git hooks / staged checks | `.husky/`, `lint-staged.config.mjs`                   |

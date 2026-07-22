@@ -1,0 +1,41 @@
+import { defineConfig } from 'oxfmt';
+
+/**
+ * Oxfmt is the primary formatter (JS/TS/JSON/CSS/MD/YAML, including js/json code blocks inside Markdown). Prettier
+ * covers only what oxfmt can't (see prettier.config.ts). Import sorting recovers the grouping we lost when ESLint's
+ * import/order went away (oxlint has no equivalent).
+ *
+ * NOTE: editor format-on-save does NOT work for THIS file — oxfmt's stdin/editor pathway skips its own config file
+ * (direct CLI formatting works: `nub run fix:format`, lint-staged and `oxfmt oxfmt.config.ts` all handle it).
+ */
+export default defineConfig({
+  // Ignore sources, read by default: .gitignore (root + nested) and .prettierignore (SHARED
+  // formatter ignores — Prettier reads it too). Oxfmt-only exclusions would go here in
+  // `ignorePatterns`; Prettier-only ones live in prettier.config.ts as requirePragma overrides.
+  ignorePatterns: [],
+  singleQuote: true,
+  printWidth: 120,
+  trailingComma: 'es5',
+  // Markdown: no hard wrap — one line per paragraph/bullet, rely on the editor's soft-wrap.
+  proseWrap: 'never',
+  sortImports: {
+    groups: [
+      'type-import',
+      ['value-builtin', 'value-external'],
+      'type-internal',
+      'value-internal',
+      ['type-parent', 'type-sibling', 'type-index'],
+      ['value-parent', 'value-sibling', 'value-index'],
+      'unknown',
+    ],
+    internalPattern: ['@elegantech/', '@/', '~/', '#'],
+  },
+  jsdoc: {
+    addDefaultToDescription: false,
+    lineWrappingStyle: 'greedy',
+    commentLineStrategy: 'multiline',
+    descriptionWithDot: true,
+    preferCodeFences: true,
+    separateTagGroups: true,
+  },
+});

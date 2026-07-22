@@ -1,0 +1,44 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build outputs
+dist
+build
+.turbo
+.output
+
+# Cache
+.cache
+*.tsbuildinfo
+
+# Tests
+coverage
+.nyc_output
+
+# Logs
+*.log
+pnpm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.wakatime-project
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+*.swp
+*.swo
+
+# Env files (NO root .env — each package owns its own)
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Temporary
+.tmp
+.temp
+*.pem

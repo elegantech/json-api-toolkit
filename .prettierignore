@@ -1,0 +1,10 @@
+# SHARED formatter ignores — BOTH oxfmt and Prettier auto-read this file, so every entry is
+# invisible to both formatters. Prettier-ONLY exclusions do NOT belong here (they would silently
+# turn oxfmt off too): use a `requirePragma: true` override in prettier.config.ts instead.
+# Oxfmt-only exclusions: `ignorePatterns` in oxfmt.config.ts.
+
+# Generated Husky internals (their nested .gitignore is invisible to Prettier)
+.husky/_/
+
+# Lockfile: machine-generated
+pnpm-lock.yaml

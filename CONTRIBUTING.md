@@ -1,0 +1,112 @@
+# Contributing
+
+## Prerequisites
+
+- **[Nub](https://nubjs.com/)** (required) — the contributor toolchain for this repo. One binary that augments Node: provisions the right Node version (`nub node install`, reads `.nvmrc`), installs dependencies (`nub install`, against `pnpm-lock.yaml`), runs scripts (`nub run <script>`) and executes bins (`nubx <bin>`). Everything internal — git hooks, script chains, CI (`nubjs/setup-nub`) — runs through nub. Install: `curl -fsSL https://nubjs.com/install.sh | bash`.
+- **Node.js `>= 26`** — pinned in `.nvmrc`; `nub node install` provisions it automatically. This is a **development** requirement only: published packages will declare their own Node support range (see below).
+- **[portless](https://www.npmjs.com/package/portless)** — named `https://*.localhost` URLs for dev servers. A pinned devDependency, installed with the repo deps: nothing to set up globally.
+
+The dependency graph is pnpm-shaped (`pnpm-lock.yaml`, workspace catalogs, `pnpm-workspace.yaml`) and nub speaks it natively. Running `pnpm install` directly also works (a `preinstall` guard blocks npm/yarn), but scripts and hooks still chain through nub — contribute with nub. (This only applies to working on this repo: to simply **use** the published packages in your own project, any package manager works — npm, pnpm, yarn, bun.)
+
+## Getting started
+
+```bash
+nub install
+```
+
+`prepare` installs the [Husky](https://typicode.github.io/husky/) git hooks.
+
+## Repository layout
+
+| Path                 | Purpose                                                        |
+| -------------------- | -------------------------------------------------------------- |
+| `apps/*`             | Runnable applications (dev servers, demos, playgrounds)        |
+| `packages/*`         | Libraries (eventually published under the `@elegantech` scope) |
+| `packages/tsconfigs` | Shared TypeScript configs (`base.json`, `library.json`)        |
+
+## Everyday scripts
+
+| Script                | What it does                                        |
+| --------------------- | --------------------------------------------------- |
+| `nub run dev`         | Start the portless proxy, then `turbo run dev`      |
+| `nub run dev:lan`     | Same, exposing `*.local` URLs over mDNS to your LAN |
+| `nub run build`       | `turbo run build`                                   |
+| `nub run test`        | `turbo run test`                                    |
+| `nub run lint`        | Code (`oxlint` + `eslint`), types, and format check |
+| `nub run lint:code`   | `oxlint && eslint .`                                |
+| `nub run lint:types`  | `turbo run lint:types` (`tsc --noEmit` per package) |
+| `nub run lint:format` | `oxfmt --check && prettier --check .`               |
+| `nub run fix:all`     | Autofix code issues, then format                    |
+
+## Lint & format pipeline
+
+The pipeline is **oxlint → ESLint → oxfmt**, in that order (lint first, format last):
+
+- **oxlint** is the primary linter: built-in rules plus type-aware rules via `oxlint-tsgolint`. Configured in `oxlint.config.ts`.
+- **ESLint** (`eslint.config.mjs`) carries ONLY the rules oxlint has no built-in equivalent for (file extensions in imports, ESM extension enforcement, unused-imports autofix, a couple of stylistic paddings). It is intentionally minimal and not type-aware, and goes away once oxlint covers those rules natively.
+- **oxfmt** (`oxfmt.config.ts`) formats everything it supports (JS/TS/JSON/CSS/MD/YAML), including import sorting and the js/json code blocks inside Markdown.
+- **Prettier** (`prettier.config.ts`) covers everything it has a parser for (core + plugins such as `prettier-plugin-sh`) that oxfmt doesn't own: oxfmt's extensions are gated in the config, and shared territory is whitelisted back explicitly — currently Markdown, where oxfmt owns the structure and js/json fences while Prettier formats the sh/bash fences that oxfmt leaves verbatim.
+
+The scope/ignore model needs **no CLI flags** — manual and editor runs behave exactly like the scripts:
+
+- `.gitignore` (root + nested): the baseline both formatters respect.
+- `.prettierignore`: **shared** formatter exclusions — both oxfmt and Prettier auto-read it (generated Husky internals, the lockfile).
+- Oxfmt-only exclusions: `ignorePatterns` in `oxfmt.config.ts`.
+- Prettier-only exclusions and the territory split: `requirePragma` overrides in `prettier.config.ts` — oxfmt's extensions are gated, and only the declared overlap is re-allowed (currently Markdown).
+
+Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-staged.config.mjs`).
+
+## TypeScript
+
+- **TypeScript 7** (native compiler) is the workspace default, via the pnpm catalog: use `"typescript": "catalog:"` in packages.
+- The **root** uses TypeScript 6 (`catalog:ts6`) only because `typescript-eslint` still needs the classic JS API; this goes away once it supports the TS 7 native API (expected around TS 7.1).
+- New packages extend the shared configs from `@elegantech/tsconfigs` (add it as a `workspace:*` devDependency):
+
+```jsonc
+// packages/<name>/tsconfig.json
+{
+  "extends": "@elegantech/tsconfigs/library.json",
+  "compilerOptions": { "outDir": "dist", "rootDir": "src" },
+  "include": ["src"],
+}
+```
+
+## Adding a package
+
+1. Create `packages/<name>/package.json` with `"name": "@elegantech/<name>"`, `"type": "module"`, and the standard scripts (`build`, `test`, `lint:types` at minimum) so [Turborepo](https://turborepo.dev/) picks them up.
+2. Deps shared by more than one workspace package belong in the `catalog:` section of `pnpm-workspace.yaml`; single-consumer deps are pinned in the package itself.
+3. Task logic lives in packages; the root `package.json` only delegates via `turbo run <task>`.
+
+## Dev servers (portless)
+
+Apps wire portless through their own `package.json`:
+
+```jsonc
+{
+  "scripts": {
+    "dev": "portless", // what turbo runs
+    "dev:app": "<real dev command>",
+  },
+  "portless": { "name": "<app>.json-api", "script": "dev:app" },
+}
+```
+
+`nub run dev` (root) first runs `scripts/pre-portless.sh`, which starts the proxy on port `1355` (no sudo) — or in LAN mode with `PORTLESS_LAN=1`. Bypass everything with `PORTLESS=0 nub run dev`.
+
+## Commits
+
+This repo follows [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook). Write commits — and everything else in this repo — **in English**.
+
+```
+feat(serializer): support sparse fieldsets
+fix: handle null relationships in included resources
+docs: document pagination helpers
+```
+
+The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → eslint → oxfmt/prettier over staged files) and `commit-msg` runs commitlint.
+
+## Versioning & publishing
+
+Deliberately **not configured yet** — the release workflow (changesets, semantic-release, etc.) is still to be decided. Do not add version-bumping tooling without discussing it first.
+
+The **Node support range of published packages** is also pending: Node 26 is only what we develop on. When that matrix is decided, each package declares its own `engines`, and the shared tsconfigs (`target`/`lib`, currently `ESNext`) plus oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node.
