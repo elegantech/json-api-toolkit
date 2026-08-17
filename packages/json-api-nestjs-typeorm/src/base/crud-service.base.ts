@@ -1,0 +1,654 @@
+import type { RelationMetadata } from 'typeorm/metadata/RelationMetadata.js';
+
+import { BadRequestException, HttpStatus } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import {
+  type DeepPartial,
+  type EntityManager,
+  type FindManyOptions,
+  type FindOptionsWhere,
+  type ObjectLiteral,
+} from 'typeorm';
+
+import type { JsonApiQueryParamsDto, JsonApiSingleQueryParamsDto } from '#/dto/json-api-query-params.dto.js';
+import type { JsonApiResourceIdentifierDto } from '#/dto/json-api.common.js';
+
+import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
+import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
+import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
+import { buildFindManyOptions, buildFindOneOptions } from '#/query/json-api-query-params-to-typeorm.js';
+import { assertResolvableId } from '#/utils/assert-resolvable-id.js';
+import {
+  buildMeta,
+  type ClassType,
+  DEFAULT_PAGE_SIZE,
+  extractWithDeletedFilter,
+  type IFindAllResponse,
+  type IJsonApiResourceData,
+  type IJsonApiResourceRelationshipData,
+  type JsonApiResourceMetadata,
+  type ResourceClass,
+} from '@elegantech/json-api-core';
+
+const reflector = new Reflector();
+
+export interface IServiceOperationOptions {
+  queryParams?: JsonApiQueryParamsDto | JsonApiSingleQueryParamsDto;
+}
+
+export interface IServiceOperationBodyData<TAttributes = Record<string, unknown>> extends Omit<
+  IJsonApiResourceData<Record<string, unknown>>,
+  'attributes' | 'id'
+> {
+  /**
+   * Optional on create requests; required on update / relationship operations.
+   */
+  id?: string;
+  attributes?: TAttributes;
+}
+
+export interface IServiceOperationBody<TAttributes = Record<string, unknown>> {
+  data: IServiceOperationBodyData<TAttributes>;
+}
+
+export interface IDeleteServiceOperationOptions extends IServiceOperationOptions {
+  forceDelete?: boolean;
+}
+
+type RelationshipLinkage = IJsonApiResourceRelationshipData | IJsonApiResourceRelationshipData[] | null;
+
+const isRelationshipLinkage = (value: unknown): value is { data: RelationshipLinkage } =>
+  value !== null && typeof value === 'object' && 'data' in value;
+
+/**
+ * A to-many relationship the request asked to replace. It runs **after** the row's `UPDATE`: a junction table (or the
+ * child's FK) is a separate statement, so it can't ride along with the entity's own columns.
+ */
+interface IToManyRelationshipWrite {
+  relationshipName: string;
+  ids: string[];
+}
+
+const assignAttribute = <TEntity extends object, TKey extends keyof TEntity>(
+  entity: TEntity,
+  key: TKey,
+  value: TEntity[TKey]
+): void => {
+  entity[key] = value;
+};
+
+const assignRelation = <TEntity extends object>(entity: TEntity, key: string, value: unknown): void => {
+  (entity as Record<string, unknown>)[key] = value;
+};
+
+/**
+ * Abstract Data-Mapper JSON:API service.
+ *
+ * Subclasses bind a TypeORM `EntityManager` and an entity class carrying `@JsonApiResource()` — no base entity class is
+ * required. All persistence goes through the manager — never via Active-Record statics — and metadata comes from the
+ * standalone introspection helpers (`#/entity`) or from `this.entityManager.connection.getMetadata(this.entityClass)`
+ * when a runtime `EntityMetadata` is needed.
+ *
+ * Permission policy is exposed via the `beforeCreate` / `beforeUpdate` / `beforeDelete` / `beforeRestore` async hooks
+ * (no-ops by default). Auth concerns layer on top via Nest guards rather than inside this base.
+ */
+export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
+  public readonly entityMetadata: JsonApiResourceMetadata;
+
+  protected constructor(
+    protected readonly entityManager: EntityManager,
+    protected readonly entityClass: ClassType<TEntity>
+  ) {
+    const metadata = reflector.get(JsonApiResource, entityClass);
+
+    if (!metadata) {
+      throw new Error(`No entity metadata found. Missing @JsonApiResource() decorator on ${entityClass.name}.`);
+    }
+
+    this.entityMetadata = metadata;
+  }
+
+  protected supportsSoftDelete(): boolean {
+    return Boolean(this.entityManager.connection.getMetadata(this.entityClass).deleteDateColumn);
+  }
+
+  protected get primaryKeyFieldName(): Extract<keyof TEntity, string> {
+    return this.entityMetadata.idPropertyName as Extract<keyof TEntity, string>;
+  }
+
+  protected normalizeQueryParams<TParams extends JsonApiQueryParamsDto | JsonApiSingleQueryParamsDto>(
+    params: TParams
+  ): TParams {
+    return params;
+  }
+
+  protected async beforeCreate(_entity: TEntity): Promise<void> {
+    // Override in subclasses.
+  }
+
+  protected async beforeUpdate(_entity: TEntity): Promise<void> {
+    // Override in subclasses.
+  }
+
+  protected async beforeDelete(_entity: TEntity, _options: { forceDelete: boolean }): Promise<void> {
+    // Override in subclasses.
+  }
+
+  protected async beforeRestore(_entity: TEntity): Promise<void> {
+    // Override in subclasses.
+  }
+
+  async findAll(options: IServiceOperationOptions = {}): Promise<IFindAllResponse<TEntity>> {
+    const params: JsonApiQueryParamsDto = this.normalizeQueryParams(options.queryParams ?? {});
+
+    // `filter[withDeleted]` is a soft-delete switch, not a column filter —
+    // split it out before the TypeORM conversion.
+    const { filter, withDeleted } = extractWithDeletedFilter(params.filter);
+
+    const effectiveParams: JsonApiQueryParamsDto = { ...params };
+
+    if (filter === undefined) {
+      delete effectiveParams.filter;
+    } else {
+      effectiveParams.filter = filter;
+    }
+
+    const findOptions: FindManyOptions<TEntity> = buildFindManyOptions(this.entityClass, effectiveParams);
+
+    if (withDeleted && this.supportsSoftDelete()) {
+      findOptions.withDeleted = true;
+    }
+
+    const [data, total] = await this.entityManager.findAndCount(this.entityClass, findOptions);
+
+    return {
+      data,
+      meta: buildMeta(total, data.length, params.page?.size ?? DEFAULT_PAGE_SIZE, params.page?.number ?? 1),
+    };
+  }
+
+  async findOne(id: string | number, options: IServiceOperationOptions = {}): Promise<TEntity> {
+    this.ensureUuidIdOrThrow(id);
+
+    const params: JsonApiSingleQueryParamsDto = this.normalizeQueryParams(options.queryParams ?? {});
+
+    // Same soft-delete switch as `findAll` — `filter[withDeleted]` lets a
+    // member fetch resolve a soft-deleted resource.
+    const { filter, withDeleted } = extractWithDeletedFilter(params.filter);
+
+    const effectiveParams: JsonApiSingleQueryParamsDto = { ...params };
+
+    if (filter === undefined) {
+      delete effectiveParams.filter;
+    } else {
+      effectiveParams.filter = filter;
+    }
+
+    const findOptions = buildFindOneOptions(this.entityClass, effectiveParams);
+
+    if (withDeleted && this.supportsSoftDelete()) {
+      findOptions.withDeleted = true;
+    }
+
+    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+
+    return this.entityManager.findOneOrFail(this.entityClass, { ...findOptions, where });
+  }
+
+  async create<TAttributes>(
+    body: IServiceOperationBody<TAttributes>,
+    options: IServiceOperationOptions = {}
+  ): Promise<TEntity> {
+    const result = await this.entityManager.transaction(async (manager) => {
+      const associations = this.collectAssociations(body.data.relationships);
+
+      const attributes: Record<string, unknown> = body.data.attributes ? { ...body.data.attributes } : {};
+
+      const payload = { ...attributes, ...associations } as DeepPartial<TEntity>;
+
+      const entity = manager.create(this.entityClass, payload);
+
+      await this.beforeCreate(entity);
+
+      return manager.save<TEntity>(entity);
+    });
+
+    return this.maybeReload(result, options);
+  }
+
+  /**
+   * Applies `attributes` and `relationships` to an existing resource.
+   *
+   * A to-one takes `{ data: null }` as "unlink"; a to-many is **replaced** by the submitted set, so `[]` clears it.
+   * What an update is allowed to change is not decided here but by the write document the handler declares — see
+   * `getJsonApiUpdateDto`, which is where a resource leaves out the links it fixes at creation.
+   *
+   * One transaction: a to-many lands in its own statement after the row's `UPDATE`, and half of a `PATCH` is not an
+   * outcome worth committing.
+   */
+  async update<TAttributes>(
+    id: string | number,
+    body: IServiceOperationBody<TAttributes>,
+    options: IServiceOperationOptions = {}
+  ): Promise<TEntity> {
+    this.ensureUuidIdOrThrow(id);
+
+    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+
+    const saved = await this.entityManager.transaction(async (manager) => {
+      const entity = await manager.findOneByOrFail(this.entityClass, where);
+
+      if (body.data.attributes) {
+        for (const [key, value] of Object.entries(body.data.attributes)) {
+          if (value === undefined) {
+            continue;
+          }
+
+          assignAttribute(entity, key as keyof TEntity, value as TEntity[keyof TEntity]);
+        }
+      }
+
+      const toManyWrites = body.data.relationships
+        ? this.applyRelationships(entity, body.data.relationships, manager)
+        : [];
+
+      await this.beforeUpdate(entity);
+
+      const updated = await manager.save(entity);
+
+      for (const write of toManyWrites) {
+        await this.syncToManyRelationship(manager, id, write.relationshipName, write.ids);
+      }
+
+      return updated;
+    });
+
+    return this.maybeReload(saved, options);
+  }
+
+  async remove(id: string | number, options: IDeleteServiceOperationOptions = {}): Promise<TEntity> {
+    this.ensureUuidIdOrThrow(id);
+
+    const supportsSoftDelete = this.supportsSoftDelete();
+
+    const forceDelete = options.forceDelete ?? !supportsSoftDelete;
+
+    if (!forceDelete && !supportsSoftDelete) {
+      throw new BadRequestException('Soft delete is not supported for this resource.');
+    }
+
+    const entity = await this.findOne(id, options);
+
+    await this.beforeDelete(entity, { forceDelete });
+
+    return this.entityManager.transaction(async (manager) => {
+      await (forceDelete ? manager.remove(entity) : manager.softRemove(entity));
+
+      return entity;
+    });
+  }
+
+  async restore(id: string | number, options: IServiceOperationOptions = {}): Promise<TEntity> {
+    this.ensureUuidIdOrThrow(id);
+
+    if (!this.supportsSoftDelete()) {
+      throw new BadRequestException('Soft delete is not supported for this resource.');
+    }
+
+    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+
+    const restored = await this.entityManager.transaction(async (manager) => {
+      const entity = await manager.findOneOrFail(this.entityClass, {
+        where,
+        withDeleted: true,
+      });
+
+      await this.beforeRestore(entity);
+
+      return manager.recover(entity);
+    });
+
+    return this.maybeReload(restored, options);
+  }
+
+  async fetchToManyRelationship(
+    id: string | number,
+    relationshipName: string
+  ): Promise<{ data: IJsonApiResourceRelationshipData[] }> {
+    this.ensureUuidIdOrThrow(id);
+
+    await this.ensureEntityExistsOrThrow(id);
+
+    const { relationTargetMetadata } = this.getToManyRelationshipMetadataOrThrow(relationshipName);
+
+    const related = await this.entityManager
+      .createQueryBuilder()
+      .relation(this.entityClass, relationshipName)
+      .of(id)
+      .loadMany<ObjectLiteral>();
+
+    return {
+      data: this.buildRelationshipIdentifiers(related, relationTargetMetadata),
+    };
+  }
+
+  async replaceToManyRelationship(
+    id: string | number,
+    relationshipName: string,
+    identifiers: JsonApiResourceIdentifierDto[]
+  ): Promise<void> {
+    this.ensureUuidIdOrThrow(id);
+
+    await this.ensureEntityExistsOrThrow(id);
+
+    await this.syncToManyRelationship(
+      this.entityManager,
+      id,
+      relationshipName,
+      this.ensureRelationshipIdentifiers(identifiers)
+    );
+  }
+
+  async addToManyRelationship(
+    id: string | number,
+    relationshipName: string,
+    identifiers: JsonApiResourceIdentifierDto[]
+  ): Promise<void> {
+    this.ensureUuidIdOrThrow(id);
+
+    await this.ensureEntityExistsOrThrow(id);
+
+    this.getToManyRelationshipMetadataOrThrow(relationshipName);
+
+    const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
+
+    await this.entityManager.createQueryBuilder().relation(this.entityClass, relationshipName).of(id).add(requestedIds);
+  }
+
+  async removeToManyRelationship(
+    id: string | number,
+    relationshipName: string,
+    identifiers: JsonApiResourceIdentifierDto[]
+  ): Promise<void> {
+    this.ensureUuidIdOrThrow(id);
+
+    await this.ensureEntityExistsOrThrow(id);
+
+    this.getToManyRelationshipMetadataOrThrow(relationshipName);
+
+    const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
+
+    await this.entityManager
+      .createQueryBuilder()
+      .relation(this.entityClass, relationshipName)
+      .of(id)
+      .remove(requestedIds);
+  }
+
+  /**
+   * Writes the request's `relationships` onto a loaded entity and hands back the to-many ones for the caller to sync
+   * after the save.
+   *
+   * Everything the body carries is applied: what an update may change is decided upstream, by the write document
+   * (`getJsonApiUpdateDto`) — a member missing from it is stripped by validation and never gets here. So this loop has
+   * no business second-guessing the request; a relationship that arrives is one the resource accepts.
+   */
+  private applyRelationships(
+    entity: TEntity,
+    relationships: Record<string, unknown>,
+    manager: EntityManager
+  ): IToManyRelationshipWrite[] {
+    const ormMetadata = manager.connection.getMetadata(this.entityClass);
+
+    const toManyWrites: IToManyRelationshipWrite[] = [];
+
+    for (const relation of ormMetadata.relations) {
+      const linkage = relationships[relation.propertyName];
+
+      if (!isRelationshipLinkage(linkage)) {
+        continue;
+      }
+
+      const value = linkage.data;
+
+      // A linkage of the wrong arity for the relation (an array on a to-one, or
+      // the reverse) is the write document's to reject; there is nothing to apply.
+      if (relation.isOneToMany || relation.isManyToMany) {
+        if (Array.isArray(value)) {
+          toManyWrites.push({
+            relationshipName: relation.propertyName,
+            ids: this.ensureRelationshipIdentifiers(value),
+          });
+        }
+
+        continue;
+      }
+
+      if (!Array.isArray(value)) {
+        this.assignToOneRelationship(
+          entity,
+          relation,
+          value === null ? null : this.ensureRelationshipId(relation.propertyName, value)
+        );
+      }
+    }
+
+    return toManyWrites;
+  }
+
+  /**
+   * Points a to-one relationship at `relatedId` (or unlinks it with `null`), writing **both** the relation property and
+   * its join column(s).
+   *
+   * Both, because TypeORM reads a join column through the relation only while that property holds an object
+   * (`ColumnMetadata.getEntityValue`): a bare `null` falls back to the `@RelationId` mirror — which still carries the
+   * previous id — so no change is detected and the unlink never reaches SQL.
+   */
+  private assignToOneRelationship(entity: TEntity, relation: RelationMetadata, relatedId: string | null): void {
+    if (relatedId === null && !relation.isNullable) {
+      throw new JsonApiHttpException(
+        {
+          status: String(HttpStatus.UNPROCESSABLE_ENTITY),
+          code: JSON_API_ERROR_CODES.REQUIRED_RELATIONSHIP,
+          detail: `Relationship "${relation.propertyName}" is required and cannot be unlinked.`,
+          source: { pointer: `/data/relationships/${relation.propertyName}/data` },
+        },
+        HttpStatus.UNPROCESSABLE_ENTITY
+      );
+    }
+
+    assignRelation(entity, relation.propertyName, relatedId === null ? null : { id: relatedId });
+
+    for (const joinColumn of relation.joinColumns) {
+      assignRelation(entity, joinColumn.propertyName, relatedId);
+    }
+  }
+
+  /**
+   * The ids currently linked through a to-many relationship.
+   */
+  private async readToManyRelationshipIds(
+    manager: EntityManager,
+    id: string | number,
+    relationshipName: string
+  ): Promise<string[]> {
+    const { relationTargetMetadata } = this.getToManyRelationshipMetadataOrThrow(relationshipName);
+
+    const related = await manager
+      .createQueryBuilder()
+      .relation(this.entityClass, relationshipName)
+      .of(id)
+      .loadMany<ObjectLiteral>();
+
+    return this.buildRelationshipIdentifiers(related, relationTargetMetadata).map((item) => item.id);
+  }
+
+  /**
+   * Replaces a to-many relationship with `ids`, adding and removing only what differs.
+   */
+  private async syncToManyRelationship(
+    manager: EntityManager,
+    id: string | number,
+    relationshipName: string,
+    ids: string[]
+  ): Promise<void> {
+    const existingIds = new Set(await this.readToManyRelationshipIds(manager, id, relationshipName));
+
+    const requestedIds = new Set(ids);
+
+    const toAdd = [...requestedIds].filter((value) => !existingIds.has(value));
+
+    const toRemove = [...existingIds].filter((value) => !requestedIds.has(value));
+
+    if (toAdd.length === 0 && toRemove.length === 0) {
+      return;
+    }
+
+    await manager
+      .createQueryBuilder()
+      .relation(this.entityClass, relationshipName)
+      .of(id)
+      .addAndRemove(toAdd, toRemove);
+  }
+
+  private async maybeReload(entity: TEntity, options: IServiceOperationOptions): Promise<TEntity> {
+    if (!options.queryParams) {
+      return entity;
+    }
+
+    const idValue = entity[this.primaryKeyFieldName];
+
+    if (typeof idValue !== 'string' && typeof idValue !== 'number') {
+      return entity;
+    }
+
+    return this.findOne(idValue, options);
+  }
+
+  private collectAssociations(
+    relationships: Record<string, unknown> | undefined
+  ): Record<string, { id: string }[] | { id: string } | null> {
+    const associations: Record<string, { id: string }[] | { id: string } | null> = {};
+
+    if (!relationships) {
+      return associations;
+    }
+
+    for (const [key, value] of Object.entries(relationships)) {
+      if (!isRelationshipLinkage(value)) {
+        continue;
+      }
+
+      const linkage = value.data;
+
+      if (linkage === null) {
+        associations[key] = null;
+
+        continue;
+      }
+
+      if (Array.isArray(linkage)) {
+        const identifiers = linkage
+          .map((item) => (typeof item.id === 'string' && item.id.length > 0 ? { id: item.id } : null))
+          .filter((item): item is { id: string } => item !== null);
+
+        if (identifiers.length !== linkage.length) {
+          throw new BadRequestException(`Relationship "${key}" must include valid resource identifiers.`);
+        }
+
+        associations[key] = identifiers;
+
+        continue;
+      }
+
+      if (typeof linkage.id !== 'string' || linkage.id.length === 0) {
+        throw new BadRequestException(`Relationship "${key}" requires an id.`);
+      }
+
+      associations[key] = { id: linkage.id };
+    }
+
+    return associations;
+  }
+
+  /**
+   * A malformed id is `404`, never a `500` — see {@link assertResolvableId}, which is exported so a service can apply
+   * the same rule to a **parent** entity whose id arrives from the path (this one only ever guards the resource's
+   * own).
+   */
+  private ensureUuidIdOrThrow(id: string | number): void {
+    assertResolvableId(this.entityClass, id);
+  }
+
+  private async ensureEntityExistsOrThrow(id: string | number): Promise<void> {
+    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+
+    await this.entityManager.findOneByOrFail(this.entityClass, where);
+  }
+
+  private getToManyRelationshipMetadataOrThrow(relationshipName: string): {
+    relationTarget: ResourceClass;
+    relationTargetMetadata: JsonApiResourceMetadata;
+  } {
+    const metadata = this.entityManager.connection.getMetadata(this.entityClass);
+
+    const relation = metadata.relations.find((item) => item.propertyName === relationshipName);
+
+    if (!relation) {
+      throw new BadRequestException(`Relationship "${relationshipName}" is not defined on ${metadata.name}.`);
+    }
+
+    if (!relation.isManyToMany && !relation.isOneToMany) {
+      throw new BadRequestException(`Relationship "${relationshipName}" is not a to-many relationship.`);
+    }
+
+    const target = relation.inverseEntityMetadata.target;
+
+    if (typeof target !== 'function') {
+      throw new BadRequestException(`Relationship "${relationshipName}" target cannot be resolved.`);
+    }
+
+    const targetMetadata = reflector.get(JsonApiResource, target as ResourceClass);
+
+    if (!targetMetadata) {
+      throw new BadRequestException(`Relationship "${relationshipName}" target is missing @JsonApiResource metadata.`);
+    }
+
+    return { relationTarget: target as ResourceClass, relationTargetMetadata: targetMetadata };
+  }
+
+  private ensureRelationshipIdentifiers(identifiers: { id?: string }[]): string[] {
+    const ids = identifiers
+      .map((item) => item.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+    if (ids.length !== identifiers.length) {
+      throw new BadRequestException('Relationship data must include valid resource identifiers.');
+    }
+
+    return [...new Set(ids)];
+  }
+
+  /**
+   * The id of a to-one linkage — same requirement `create` puts on it, so a `PATCH` cannot slip an empty one through.
+   */
+  private ensureRelationshipId(relationshipName: string, linkage: { id?: string }): string {
+    if (typeof linkage.id !== 'string' || linkage.id.length === 0) {
+      throw new BadRequestException(`Relationship "${relationshipName}" requires an id.`);
+    }
+
+    return linkage.id;
+  }
+
+  private buildRelationshipIdentifiers(
+    entities: ObjectLiteral[],
+    relationTargetMetadata: JsonApiResourceMetadata
+  ): IJsonApiResourceRelationshipData[] {
+    const idPropertyName = relationTargetMetadata.idPropertyName;
+
+    return entities.map((entity) => ({
+      type: relationTargetMetadata.resourceType,
+      id: String(entity[idPropertyName]),
+    }));
+  }
+}

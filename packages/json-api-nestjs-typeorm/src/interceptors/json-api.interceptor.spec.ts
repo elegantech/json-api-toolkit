@@ -1,0 +1,286 @@
+import type { CallHandler, ExecutionContext } from '@nestjs/common';
+import type { Request, Response } from 'express';
+
+import { Reflector } from '@nestjs/core';
+import { Expose, Transform } from 'class-transformer';
+import { lastValueFrom, of } from 'rxjs';
+import { Column, ManyToOne, RelationId } from 'typeorm';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import type { IJsonApiMultipleResponse, IJsonApiSingleResponse } from '@elegantech/json-api-core';
+
+import { JSON_API_MEDIA_TYPE } from '../constants.js';
+import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
+import { JsonApiInterceptor } from './json-api.interceptor.js';
+
+@JsonApiResource({ resourceType: 'authors' })
+class InterceptorAuthor {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  name?: string;
+}
+
+// Intentionally NOT a JSON:API resource (no `@JsonApiResource`).
+class InterceptorSecret {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  value?: string;
+}
+
+@JsonApiResource({ resourceType: 'posts' })
+class InterceptorPost {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  title?: string;
+
+  @Column('int')
+  views?: number;
+
+  @ManyToOne(() => InterceptorAuthor)
+  author?: InterceptorAuthor;
+
+  @ManyToOne(() => InterceptorSecret)
+  secret?: InterceptorSecret;
+}
+
+@JsonApiResource({ resourceType: 'vaults', fieldsExclude: ['secretValue'] })
+class InterceptorVault {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  label?: string;
+
+  @Column('varchar')
+  secretValue?: string;
+}
+
+// Self-referential to-one with a `<relation>Id` FK mirror — exercises linkage
+// derived from the FK alone (relation not loaded) and primary de-duplication.
+@JsonApiResource({ resourceType: 'people' })
+class InterceptorPerson {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  name?: string;
+
+  @ManyToOne(() => InterceptorPerson)
+  manager?: InterceptorPerson;
+
+  @RelationId('manager')
+  @Column('uuid')
+  managerId?: string;
+}
+
+// Reads the first locale off an opaque class-transformer `context`, without any
+// localization library — proves the interceptor forwards `request.localization`.
+const firstLocale = (options: unknown): string => {
+  if (typeof options === 'object' && options !== null && 'context' in options) {
+    const context = options.context;
+
+    if (typeof context === 'object' && context !== null && 'locales' in context) {
+      const locales = context.locales;
+
+      if (Array.isArray(locales) && typeof locales[0] === 'string') {
+        return locales[0];
+      }
+    }
+  }
+
+  return 'none';
+};
+
+// Mirrors how a localized-projection decorator reads a value from the request context.
+@JsonApiResource({ resourceType: 'banners' })
+class InterceptorBanner {
+  @Column('uuid')
+  id?: string;
+
+  @Expose({ toPlainOnly: true })
+  @Transform(({ options }) => firstLocale(options), { toPlainOnly: true })
+  locale?: string;
+}
+
+// Minimal Express response stand-in capturing headers / status.
+const createResponse = (): Response => {
+  const headers = new Map<string, unknown>();
+
+  const response = {
+    statusCode: 200,
+    setHeader(key: string, value: unknown): void {
+      headers.set(key.toLowerCase(), value);
+    },
+    getHeader(key: string): unknown {
+      return headers.get(key.toLowerCase());
+    },
+    status(code: number): unknown {
+      this.statusCode = code;
+
+      return this;
+    },
+  };
+
+  return response as unknown as Response;
+};
+
+const noop = (): void => undefined;
+
+const createContext = (request: Request, response: Response): ExecutionContext =>
+  ({
+    switchToHttp: () => ({
+      getRequest: () => request,
+      getResponse: () => response,
+    }),
+    getHandler: () => noop,
+    getClass: () => class {},
+  }) as unknown as ExecutionContext;
+
+describe('JsonApiInterceptor', () => {
+  let interceptor: JsonApiInterceptor;
+
+  beforeEach(() => {
+    interceptor = new JsonApiInterceptor(new Reflector());
+  });
+
+  const run = (
+    payload: unknown,
+    url: string,
+    query: Record<string, unknown>,
+    localization?: unknown
+  ): Promise<unknown> => {
+    const request = {
+      method: 'GET',
+      headers: { accept: JSON_API_MEDIA_TYPE },
+      url,
+      query,
+      localization,
+    } as unknown as Request;
+
+    const handler: CallHandler = { handle: () => of(payload) };
+
+    return lastValueFrom(interceptor.intercept(createContext(request, createResponse()), handler));
+  };
+
+  const author = Object.assign(new InterceptorAuthor(), { id: 'a1', name: 'Jane' });
+
+  const post = Object.assign(new InterceptorPost(), { id: 'p1', title: 'Hello', views: 7, author });
+
+  it('wraps a single resource and populates included for loaded relations', async () => {
+    const result = (await run(post, '/posts/p1', {})) as IJsonApiSingleResponse;
+
+    expect(result.data).toEqual({
+      type: 'posts',
+      id: 'p1',
+      attributes: { title: 'Hello', views: 7 },
+      relationships: { author: { data: { type: 'authors', id: 'a1' } } },
+    });
+
+    expect(result.included).toEqual([{ type: 'authors', id: 'a1', attributes: { name: 'Jane' } }]);
+  });
+
+  it('applies sparse fieldsets per resource type', async () => {
+    const result = (await run(post, '/posts/p1', { fields: { posts: 'title' } })) as IJsonApiSingleResponse;
+
+    expect(result.data.attributes).toEqual({ title: 'Hello' });
+
+    // author is not constrained, so its attributes remain
+    expect(result.included?.[0].attributes).toEqual({ name: 'Jane' });
+  });
+
+  it('de-duplicates included resources across a collection', async () => {
+    const second = Object.assign(new InterceptorPost(), { id: 'p2', title: 'World', views: 3, author });
+
+    const payload = {
+      data: [post, second],
+      meta: { currentPage: 1, totalPages: 1 },
+    };
+
+    const result = (await run(payload, '/posts', {})) as IJsonApiMultipleResponse;
+
+    expect(result.data.map((item) => item.id)).toEqual(['p1', 'p2']);
+
+    // the shared author appears once
+    expect(result.included).toEqual([{ type: 'authors', id: 'a1', attributes: { name: 'Jane' } }]);
+  });
+
+  it('never leaks a loaded relation into attributes (incl. non-resource targets)', async () => {
+    const secret = Object.assign(new InterceptorSecret(), { id: 's1', value: 'sensitive' });
+
+    const withSecret = Object.assign(new InterceptorPost(), { id: 'p3', title: 'Hi', views: 1, author, secret });
+
+    const result = (await run(withSecret, '/posts/p3', {})) as IJsonApiSingleResponse;
+
+    // `secret` (non-resource relation) is dropped from attributes and not included;
+    // `author` (resource) surfaces as a relationship + included.
+    expect(result.data.attributes).toEqual({ title: 'Hi', views: 1 });
+
+    expect(result.data.relationships).toEqual({ author: { data: { type: 'authors', id: 'a1' } } });
+
+    expect(result.included).toEqual([{ type: 'authors', id: 'a1', attributes: { name: 'Jane' } }]);
+  });
+
+  it('omits fieldsExclude columns from attributes', async () => {
+    const vault = Object.assign(new InterceptorVault(), { id: 'v1', label: 'box', secretValue: 'top-secret' });
+
+    const result = (await run(vault, '/vaults/v1', {})) as IJsonApiSingleResponse;
+
+    expect(result.data.attributes).toEqual({ label: 'box' });
+  });
+
+  it('emits to-one linkage from the FK id when the relation is not loaded', async () => {
+    const person = Object.assign(new InterceptorPerson(), { id: 'p3', name: 'Solo', managerId: 'p1' });
+
+    const result = (await run(person, '/people/p3', {})) as IJsonApiSingleResponse;
+
+    // `manager` is not loaded, but the `managerId` FK mirror still yields the linkage.
+    expect(result.data.relationships).toEqual({ manager: { data: { type: 'people', id: 'p1' } } });
+
+    // nothing is loaded to include; the FK mirror is hidden from attributes (its id
+    // is exposed only as relationship linkage).
+    expect(result.included).toBeUndefined();
+
+    expect(result.data.attributes).toEqual({ name: 'Solo' });
+  });
+
+  it('does not duplicate a primary resource in included when a loaded relation links back to it', async () => {
+    const boss = Object.assign(new InterceptorPerson(), { id: 'p1', name: 'Boss' });
+
+    const report = Object.assign(new InterceptorPerson(), { id: 'p2', name: 'Report', manager: boss, managerId: 'p1' });
+
+    const payload = {
+      data: [boss, report],
+      meta: { currentPage: 1, totalPages: 1 },
+    };
+
+    const result = (await run(payload, '/people', {})) as IJsonApiMultipleResponse;
+
+    // `boss` is itself a primary resource, so the loaded `manager` is not re-included.
+    expect(result.included).toBeUndefined();
+
+    expect(result.data.find((item) => item.id === 'p2')?.relationships).toEqual({
+      manager: { data: { type: 'people', id: 'p1' } },
+    });
+
+    // `boss` has neither a loaded manager nor a `managerId`, so it carries no relationships.
+    expect(result.data.find((item) => item.id === 'p1')?.relationships).toBeUndefined();
+  });
+
+  it('forwards request localization to class-transformer as the serialization context', async () => {
+    const banner = Object.assign(new InterceptorBanner(), { id: 'b1' });
+
+    const localized = (await run(banner, '/banners/b1', {}, { locales: ['fr'] })) as IJsonApiSingleResponse;
+
+    expect(localized.data.attributes).toEqual({ locale: 'fr' });
+
+    const anonymous = (await run(banner, '/banners/b1', {})) as IJsonApiSingleResponse;
+
+    expect(anonymous.data.attributes).toEqual({ locale: 'none' });
+  });
+});

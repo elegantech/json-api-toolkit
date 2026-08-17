@@ -1,0 +1,18 @@
+// Facade parity: pure helpers live in @elegantech/json-api-core.
+export {
+  buildMeta,
+  extractWithDeletedFilter,
+  isWithDeletedValue,
+  jsonApiPointerFromPath,
+  plainJsonPointerFromPath,
+} from '@elegantech/json-api-core';
+
+export * from './assert-resolvable-id.js';
+
+export * from './class-validator-decorators.js';
+
+export * from './json-api-errors-mapper.js';
+
+export * from './json-api-resource-type.js';
+
+export * from './normalize-legacy-body.js';

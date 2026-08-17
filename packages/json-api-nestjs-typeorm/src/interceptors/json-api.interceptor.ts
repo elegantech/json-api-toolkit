@@ -1,0 +1,569 @@
+import type { Request, Response } from 'express';
+
+import {
+  type CallHandler,
+  type ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  type NestInterceptor,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { type ClassTransformOptions, instanceToPlain } from 'class-transformer';
+import { type Observable, of } from 'rxjs';
+import { mergeMap } from 'rxjs/operators';
+
+import type {
+  ClassType,
+  EntityResource,
+  IJsonApiError,
+  IJsonApiMultipleResponse,
+  IJsonApiRelationships,
+  IJsonApiResourceData,
+  IJsonApiResourceRelationshipData,
+  IJsonApiSingleResponse,
+  IMultipleEntityResource,
+  ISingleEntityResource,
+  JsonApiResponse,
+  ResourceClass,
+} from '@elegantech/json-api-core';
+
+import {
+  JSON_API_MEDIA_TYPE,
+  JSON_API_OPERATION_METADATA,
+  JSON_API_RAW_RESPONSE_METADATA,
+  JSON_API_VERSION_DEFAULT,
+} from '#/constants.js';
+import { JsonApiResource, type JsonApiResourceMetadata } from '#/decorators/json-api-resource.decorator.js';
+import {
+  getEntityRelationKeys,
+  getEntityRelationsMetadata,
+  isTypeOrmEntityClass,
+} from '#/entity/entity-introspection.js';
+import { getRelationIdMirrorMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
+import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const isMultipleEntityResource = (value: unknown): value is IMultipleEntityResource =>
+  isPlainRecord(value) && 'data' in value && 'meta' in value && Array.isArray((value as { data: unknown }).data);
+
+const isSingleEntityResource = (value: unknown): value is ISingleEntityResource =>
+  isPlainRecord(value) && 'data' in value && 'meta' in value && isPlainRecord((value as { data: unknown }).data);
+
+const isEntityLike = (value: unknown): value is EntityResource => {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+
+  return 'id' in value && (typeof value.id === 'string' || typeof value.id === 'number');
+};
+
+const isJsonApiDocument = (value: unknown): value is JsonApiResponse => {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+
+  if ('errors' in value && Array.isArray(value.errors)) {
+    return true;
+  }
+
+  if (!('data' in value)) {
+    return false;
+  }
+
+  const data = value.data;
+
+  if (data === null) {
+    return true;
+  }
+
+  if (Array.isArray(data)) {
+    return data.every((item) => isPlainRecord(item) && 'type' in item && 'id' in item);
+  }
+
+  return isPlainRecord(data) && 'type' in data && 'id' in data;
+};
+
+const incompatibleResponseError = new HttpException(
+  {
+    errors: [
+      {
+        code: 'INCOMPATIBLE_RESPONSE_STRUCTURE',
+        status: '500',
+        detail: 'Unable to format the response data.',
+      } satisfies IJsonApiError,
+    ],
+  },
+  HttpStatus.INTERNAL_SERVER_ERROR
+);
+
+@Injectable()
+export class JsonApiInterceptor implements NestInterceptor {
+  // Explicit `@Inject` keeps DI working even if `Reflector` were ever demoted
+  // to a type-only import (a type-only import erases the class from the
+  // emitted `design:paramtypes`, degrading the token to `Function`).
+  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
+
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const request = context.switchToHttp().getRequest<Request>();
+
+    const response = context.switchToHttp().getResponse<Response>();
+
+    const method = request.method.toUpperCase();
+
+    const preferHeader = request.headers['prefer'];
+
+    const prefer = Array.isArray(preferHeader) ? preferHeader.join(',') : (preferHeader ?? '');
+
+    const prefersMinimal = prefer.toLowerCase().includes('return=minimal');
+
+    const prefersRepresentation = prefer.toLowerCase().includes('return=representation');
+
+    const operation = this.reflector.getAllAndOverride<string | undefined>(JSON_API_OPERATION_METADATA, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    const isRestore = operation === 'restore';
+
+    const isDeleteLike = method === 'DELETE' || isRestore;
+
+    const defaultMinimal = isDeleteLike && !prefersRepresentation;
+
+    const shouldReturnMinimal = prefersMinimal || defaultMinimal;
+
+    const acceptsJsonApi = includesJsonApiMediaType(request.headers.accept ?? '');
+
+    const isJsonApiContentType = includesJsonApiMediaType(request.headers['content-type'] ?? '');
+
+    if (!(acceptsJsonApi || isJsonApiContentType)) {
+      return next.handle();
+    }
+
+    const requestedFields = this.getRequestedFields(request);
+
+    // Opaque localization context (locale(s) + gender) set upstream by the app;
+    // forwarded into class-transformer so localized projections resolve.
+    const localization = this.readLocalization(request);
+
+    return next.handle().pipe(
+      mergeMap((data: unknown) => {
+        if (!data || shouldReturnMinimal) {
+          response.status(HttpStatus.NO_CONTENT);
+
+          return of(null);
+        }
+
+        return of(data);
+      }),
+      mergeMap((data: unknown): Observable<unknown> => {
+        if (!isPlainRecord(data)) {
+          return of(data);
+        }
+
+        const hasRawJsonApiResponse = this.reflector.getAllAndOverride<boolean>(JSON_API_RAW_RESPONSE_METADATA, [
+          context.getHandler(),
+          context.getClass(),
+        ]);
+
+        if (hasRawJsonApiResponse) {
+          response.setHeader('content-type', JSON_API_MEDIA_TYPE);
+
+          return of(data);
+        }
+
+        if (isJsonApiDocument(data)) {
+          response.setHeader('content-type', JSON_API_MEDIA_TYPE);
+
+          return of(data);
+        }
+
+        const existingContentType = response.getHeader('content-type');
+
+        if (typeof existingContentType === 'string' && includesJsonApiMediaType(existingContentType)) {
+          return of(data);
+        }
+
+        response.setHeader('content-type', JSON_API_MEDIA_TYPE);
+
+        if (isEntityLike(data) && this.hasResourceMetadata(data)) {
+          return of(this.transformSingle(data, request.url, requestedFields, localization));
+        }
+
+        if (isMultipleEntityResource(data)) {
+          return of(this.transformCollection(data.data, data.meta, request.url, requestedFields, localization));
+        }
+
+        if (isSingleEntityResource(data)) {
+          const envelope = this.transformSingle(data.data, request.url, requestedFields, localization);
+
+          if (data.meta && Object.keys(data.meta).length > 0) {
+            envelope.meta = data.meta;
+          }
+
+          return of(envelope);
+        }
+
+        throw incompatibleResponseError;
+      })
+    );
+  }
+
+  private hasResourceMetadata(value: object): boolean {
+    return this.getResourceMetadata(value) !== undefined;
+  }
+
+  /**
+   * Reads the request's localization context (set upstream by the app); opaque to this lib.
+   */
+  private readLocalization(request: Request): unknown {
+    const source: unknown = request;
+
+    return isPlainRecord(source) ? source['localization'] : undefined;
+  }
+
+  /**
+   * Wraps the (opaque) localization context as a class-transformer `context` option.
+   */
+  private transformOptions(localization: unknown): ClassTransformOptions & { context: unknown } {
+    return { context: localization };
+  }
+
+  private getResourceMetadata(value: object): JsonApiResourceMetadata | undefined {
+    return this.reflector.get(JsonApiResource, value.constructor);
+  }
+
+  private getResourceType(resource: object): string {
+    return this.getResourceMetadata(resource)?.resourceType ?? resource.constructor.name.toLowerCase();
+  }
+
+  /**
+   * Relation property names declared on the resource's entity (`[]` for non-entity resources).
+   */
+  private relationPropertyKeys(resource: object): string[] {
+    const constructor = resource.constructor as ResourceClass;
+
+    return isTypeOrmEntityClass(constructor) ? getEntityRelationKeys(constructor) : [];
+  }
+
+  /**
+   * Parses `?fields[type]=a,b` into `{ type: ['a', 'b'] }`; `undefined` when absent.
+   */
+  private getRequestedFields(request: Request): Record<string, string[]> | undefined {
+    const raw = request.query['fields'];
+
+    if (!isPlainRecord(raw)) {
+      return undefined;
+    }
+
+    const result: Record<string, string[]> = {};
+
+    for (const [type, value] of Object.entries(raw)) {
+      if (typeof value === 'string') {
+        result[type] = value
+          .split(',')
+          .map((field) => field.trim())
+          .filter(Boolean);
+      } else if (Array.isArray(value)) {
+        result[type] = value.filter((field): field is string => typeof field === 'string').map((field) => field.trim());
+      }
+    }
+
+    return Object.keys(result).length > 0 ? result : undefined;
+  }
+
+  /**
+   * Restricts an attributes object to the sparse fieldset requested for its resource type.
+   */
+  private applySparseFields(
+    attributes: Record<string, unknown>,
+    resourceType: string,
+    requestedFields: Record<string, string[]> | undefined
+  ): Record<string, unknown> {
+    const allowed = requestedFields?.[resourceType];
+
+    if (!allowed) {
+      return attributes;
+    }
+
+    const allowedSet = new Set(allowed);
+
+    return Object.fromEntries(Object.entries(attributes).filter(([key]) => allowedSet.has(key)));
+  }
+
+  /**
+   * Builds the `{ type, id, attributes?, relationships? }` resource object for one entity.
+   */
+  private buildResourceData(
+    resource: EntityResource,
+    requestedFields: Record<string, string[]> | undefined,
+    localization: unknown
+  ): IJsonApiResourceData {
+    const plain = instanceToPlain(resource, this.transformOptions(localization));
+
+    const { id: serializedId, ...attributes } = plain;
+
+    const relationships = this.extractRelationships(resource) ?? {};
+
+    // Strip relation plumbing from attributes:
+    //  - every relation property (surfaced as a JSON:API relationship, or — for a
+    //    non-resource target — hidden so it never leaks as a nested object);
+    //  - the `@RelationId` FK mirror column of each relation surfaced as a
+    //    relationship — its id is exposed canonically as relationship linkage,
+    //    never as an attribute. The mirror's exact column is read from the
+    //    declared `@RelationId` metadata (no column-name guessing).
+    const relationIdMirrors = this.relationIdMirrors(resource);
+
+    for (const key of this.relationPropertyKeys(resource)) {
+      delete attributes[key];
+    }
+
+    for (const relation of Object.keys(relationships)) {
+      const mirror = relationIdMirrors.get(relation);
+
+      if (mirror !== undefined) {
+        delete attributes[mirror];
+      }
+    }
+
+    // Honour the resource's `fieldsExclude` — columns never serialised (e.g. secrets).
+    for (const key of this.getResourceMetadata(resource)?.fieldsExclude ?? []) {
+      delete attributes[key];
+    }
+
+    const type = this.getResourceType(resource);
+
+    const sparseAttributes = this.applySparseFields(attributes, type, requestedFields);
+
+    const data: IJsonApiResourceData = {
+      type,
+      id: String(serializedId ?? resource.id),
+    };
+
+    if (Object.keys(sparseAttributes).length > 0) {
+      data.attributes = sparseAttributes;
+    }
+
+    if (Object.keys(relationships).length > 0) {
+      data.relationships = relationships;
+    }
+
+    return data;
+  }
+
+  /**
+   * Collects the full resource objects for every related entity loaded onto `resource` (depth-first, de-duplicated by
+   * `type:id`) for the top-level `included` array. Only relations that were loaded (via `?include`) are present on the
+   * entity, so this naturally honours the include request.
+   */
+  private collectIncluded(
+    resource: EntityResource,
+    requestedFields: Record<string, string[]> | undefined,
+    visited: Set<string>,
+    localization: unknown
+  ): IJsonApiResourceData[] {
+    const included: IJsonApiResourceData[] = [];
+
+    for (const value of Object.values(resource)) {
+      const relatedList = Array.isArray(value) ? value : [value];
+
+      for (const related of relatedList) {
+        if (!this.isRelationshipValue(related)) {
+          continue;
+        }
+
+        const key = `${this.getResourceType(related)}:${String(related.id)}`;
+
+        if (visited.has(key)) {
+          continue;
+        }
+
+        visited.add(key);
+
+        included.push(
+          this.buildResourceData(related, requestedFields, localization),
+          ...this.collectIncluded(related, requestedFields, visited, localization)
+        );
+      }
+    }
+
+    return included;
+  }
+
+  private transformSingle(
+    resource: EntityResource,
+    url: string,
+    requestedFields: Record<string, string[]> | undefined,
+    localization: unknown
+  ): IJsonApiSingleResponse {
+    const data = this.buildResourceData(resource, requestedFields, localization);
+
+    const response: IJsonApiSingleResponse = {
+      jsonapi: { version: JSON_API_VERSION_DEFAULT },
+      data,
+      links: { self: url },
+    };
+
+    // Seed `visited` with the primary resource so a relation that links back to it
+    // (e.g. `sessions.identity.user` returning to the root user) is not duplicated
+    // in `included` — its linkage already lives on the relationship.
+    const included = this.collectIncluded(
+      resource,
+      requestedFields,
+      new Set<string>([`${data.type}:${data.id}`]),
+      localization
+    );
+
+    if (included.length > 0) {
+      response.included = included;
+    }
+
+    return response;
+  }
+
+  private transformCollection(
+    collection: EntityResource[],
+    meta: Record<string, unknown>,
+    url: string,
+    requestedFields: Record<string, string[]> | undefined,
+    localization: unknown
+  ): IJsonApiMultipleResponse {
+    const data = collection.map((item) => this.buildResourceData(item, requestedFields, localization));
+
+    // Seed `visited` with every primary resource so none is duplicated in `included`.
+    const visited = new Set<string>(data.map((item) => `${item.type}:${item.id}`));
+
+    const included: IJsonApiResourceData[] = [];
+
+    for (const item of collection) {
+      included.push(...this.collectIncluded(item, requestedFields, visited, localization));
+    }
+
+    const currentPage = typeof meta.currentPage === 'number' ? meta.currentPage : 1;
+
+    const totalPages = typeof meta.totalPages === 'number' ? meta.totalPages : 0;
+
+    const response: IJsonApiMultipleResponse = {
+      jsonapi: { version: JSON_API_VERSION_DEFAULT },
+      data,
+      links: {
+        self: url,
+        first: `${url}?page[number]=1`,
+        last: `${url}?page[number]=${totalPages}`,
+        prev: currentPage > 1 ? `${url}?page[number]=${currentPage - 1}` : null,
+        next: currentPage < totalPages ? `${url}?page[number]=${currentPage + 1}` : null,
+      },
+      meta,
+    };
+
+    if (included.length > 0) {
+      response.included = included;
+    }
+
+    return response;
+  }
+
+  /**
+   * Builds the `relationships` object as JSON:API resource linkage (`{ data: { type, id } }`), derived from the
+   * entity's relation metadata — independent of `?include`. A to-one link comes from the loaded relation's id or, when
+   * only the foreign key is present, the `<relation>Id` mirror column (so e.g. an `identity` exposes
+   * `relationships.user` from `userId` without the user being loaded). A to-many link enumerates the loaded collection;
+   * an unloaded collection can't list its ids, so it is omitted. Relations whose target isn't a JSON:API resource are
+   * skipped (no `type`).
+   */
+  private extractRelationships(resource: EntityResource): IJsonApiRelationships | undefined {
+    const entityClass = this.entityClassOf(resource);
+
+    if (!entityClass) {
+      return undefined;
+    }
+
+    const targets = getRelationTargetMap(entityClass);
+
+    const record = resource as Record<string, unknown>;
+
+    const relationships: IJsonApiRelationships = {};
+
+    for (const { propertyName, relationType } of getEntityRelationsMetadata(entityClass)) {
+      const target = targets.get(propertyName);
+
+      if (!target) {
+        continue;
+      }
+
+      const targetType: string | undefined = this.reflector.get(JsonApiResource, target)?.resourceType;
+
+      if (!targetType) {
+        continue;
+      }
+
+      const value = record[propertyName];
+
+      if (relationType === 'one-to-many' || relationType === 'many-to-many') {
+        if (!Array.isArray(value)) {
+          continue;
+        }
+
+        const items = value.filter((item): item is EntityResource => isEntityLike(item));
+
+        if (items.length !== value.length) {
+          continue;
+        }
+
+        relationships[propertyName] = {
+          data: items.map((item): IJsonApiResourceRelationshipData => ({ type: targetType, id: String(item.id) })),
+        };
+
+        continue;
+      }
+
+      if (isEntityLike(value)) {
+        relationships[propertyName] = { data: { type: targetType, id: String(value.id) } };
+
+        continue;
+      }
+
+      const fkId = record[`${propertyName}Id`];
+
+      if (fkId === null) {
+        relationships[propertyName] = { data: null };
+      } else if (typeof fkId === 'string' || typeof fkId === 'number') {
+        relationships[propertyName] = { data: { type: targetType, id: String(fkId) } };
+      }
+    }
+
+    return Object.keys(relationships).length > 0 ? relationships : undefined;
+  }
+
+  /**
+   * The resource's entity class when TypeORM's metadata storage knows it, else `undefined`.
+   */
+  private entityClassOf(resource: object): ClassType<object> | undefined {
+    const constructor = resource.constructor as ResourceClass;
+
+    return isTypeOrmEntityClass(constructor) ? constructor : undefined;
+  }
+
+  /**
+   * Maps each relation to its `@RelationId` FK mirror column (empty for non-entity resources).
+   */
+  private relationIdMirrors(resource: object): Map<string, string> {
+    const entityClass = this.entityClassOf(resource);
+
+    return entityClass ? getRelationIdMirrorMap(entityClass) : new Map<string, string>();
+  }
+
+  /**
+   * True when a loaded value is an entity carrying `@JsonApiResource` metadata (eligible for `included`).
+   */
+  private isRelationshipValue(value: unknown): value is EntityResource {
+    if (!isEntityLike(value)) {
+      return false;
+    }
+
+    return this.getResourceMetadata(value) !== undefined;
+  }
+}

@@ -1,0 +1,118 @@
+import { getMetadataStorage } from 'class-validator';
+
+import type { ClassType } from '@elegantech/json-api-core';
+
+import {
+  findEntityColumnMetadata,
+  getEntityColumnKeys,
+  getEntityRelationIdsMetadata,
+  getEntityRelationsMetadata,
+} from './entity-introspection.js';
+
+/**
+ * Resolves a TypeORM relation `type` to its target entity class. TypeORM stores the target as a lazy thunk
+ * (`@ManyToOne(() => Target)`) — calling it yields the class. If the class was passed directly, invoking it as a plain
+ * function throws (a class constructor), so `type` itself is the target. String-named relations cannot be resolved
+ * without a live connection and are skipped.
+ */
+const resolveRelationTarget = (type: unknown): ClassType<object> | undefined => {
+  if (typeof type !== 'function') {
+    return undefined;
+  }
+
+  try {
+    const resolved = (type as () => unknown)();
+
+    return typeof resolved === 'function' ? (resolved as ClassType<object>) : undefined;
+  } catch {
+    return type as ClassType<object>;
+  }
+};
+
+/**
+ * Maps each relation property name on an entity to its target entity class, derived from TypeORM relation metadata (no
+ * live connection required). Used to validate `?include` paths and recurse into nested relations.
+ */
+export const getRelationTargetMap = (entityClass: ClassType<object>): Map<string, ClassType<object>> => {
+  const map = new Map<string, ClassType<object>>();
+
+  for (const relation of getEntityRelationsMetadata(entityClass)) {
+    const target = resolveRelationTarget(relation.type);
+
+    if (target) {
+      map.set(relation.propertyName, target);
+    }
+  }
+
+  return map;
+};
+
+/**
+ * Maps each relation property name to its `@RelationId` FK mirror column, read from the entity's declared
+ * `@RelationId('relation')` metadata — no column-name guessing. Lets the serializer hide a relation's FK column (its id
+ * is exposed as relationship linkage) by reading the same declaration that exposes the FK. Function-form
+ * `@RelationId((e) => e.x)` selectors can't be resolved statically and are skipped (the toolkit convention uses the
+ * string form).
+ */
+export const getRelationIdMirrorMap = (entityClass: ClassType<object>): Map<string, string> => {
+  const map = new Map<string, string>();
+
+  for (const relationId of getEntityRelationIdsMetadata(entityClass)) {
+    if (typeof relationId.relation === 'string') {
+      map.set(relationId.relation, relationId.propertyName);
+    }
+  }
+
+  return map;
+};
+
+/**
+ * Validated, non-column, non-relation properties — the entity's **computed attributes** (e.g. display fields populated
+ * in `@AfterLoad`). They belong to the serialized `attributes` and the sparse-fieldset surface, but carry no database
+ * column: they cannot narrow the SQL select nor back `filter`/`sort`, and they document as `readOnly`.
+ */
+export const getEntityComputedAttributeKeys = (entityClass: ClassType<object>): string[] => {
+  const validationKeys = getMetadataStorage()
+    .getTargetValidationMetadatas(entityClass, '', false, false)
+    .map((metadata) => metadata.propertyName)
+    .filter((key): key is string => key !== undefined);
+
+  const columns = new Set<string>(getEntityColumnKeys(entityClass));
+
+  const relations = new Set(getEntityRelationsMetadata(entityClass).map((relation) => relation.propertyName));
+
+  return [...new Set(validationKeys)].filter((key) => !columns.has(key) && !relations.has(key));
+};
+
+/**
+ * Maps each column property name on an entity to its declared TypeORM column type.
+ */
+export const getColumnTypeMap = (entityClass: ClassType<object>): Map<string, unknown> => {
+  const map = new Map<string, unknown>();
+
+  for (const key of getEntityColumnKeys(entityClass)) {
+    map.set(key, findEntityColumnMetadata(entityClass, key)?.options.type);
+  }
+
+  return map;
+};
+
+/**
+ * True when a TypeORM column type denotes a UUID column.
+ */
+export const isUuidColumnType = (type: unknown): boolean => typeof type === 'string' && type.toLowerCase() === 'uuid';
+
+/**
+ * Property names of the entity's Postgres array columns (`array: true`).
+ */
+export const getArrayColumnSet = (entityClass: ClassType<object>): Set<string> => {
+  const set = new Set<string>();
+
+  for (const key of getEntityColumnKeys(entityClass)) {
+    if (findEntityColumnMetadata(entityClass, key)?.options.array === true) {
+      set.add(key);
+    }
+  }
+
+  return set;
+};

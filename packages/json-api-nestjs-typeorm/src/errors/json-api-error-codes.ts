@@ -1,0 +1,13 @@
+/**
+ * Codes the JSON:API write layer itself emits — refusals about the **shape of the request**, not about the caller
+ * (`auth/*`) or the deployment (`api/*`). Domain services keep raising their own namespaced codes.
+ */
+export const JSON_API_ERROR_CODES = {
+  /**
+   * A `PATCH` sent `{ data: null }` for a relationship the resource cannot exist without (`422`). Same rule the write
+   * DTO applies to a `NOT NULL` column: refuse the null here rather than let it reach the constraint as a `500`.
+   */
+  REQUIRED_RELATIONSHIP: 'json-api/REQUIRED_RELATIONSHIP',
+} as const;
+
+export type JsonApiErrorCode = (typeof JSON_API_ERROR_CODES)[keyof typeof JSON_API_ERROR_CODES];
