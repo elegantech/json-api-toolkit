@@ -16,6 +16,13 @@
       "dependsOn": ["^build"],
       "outputs": ["**/*.tsbuildinfo", "!node_modules/**"]
     },
+    "@elegantech/json-api-nestjs-typeorm#test": {
+      "dependsOn": ["^build", "build"]
+    },
+    "@elegantech/json-api-nestjs-typeorm#test:cov": {
+      "dependsOn": ["^build", "build"],
+      "outputs": ["coverage/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,
