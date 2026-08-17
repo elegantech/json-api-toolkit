@@ -1,0 +1,4 @@
+{
+  "extends": "@shared/tsconfigs/library.json",
+  "include": ["src", "vitest.config.ts"]
+}
