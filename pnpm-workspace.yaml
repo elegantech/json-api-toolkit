@@ -1,6 +1,8 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  # Private namespaced packages (never published), e.g. packages/@shared/tsconfigs
+  - 'packages/@*/*'
 
 # Guardrails
 engineStrict: true
@@ -9,14 +11,21 @@ autoInstallPeers: false
 minimumReleaseAge: 1440
 
 # pnpm 10+ requires an explicit allowlist of build/install scripts. Add entries here
-# only when a dependency legitimately needs its install script, e.g.:
-# allowBuilds:
-#   esbuild: true
+# only when a dependency legitimately needs its install script.
+allowBuilds:
+  # Install-time telemetry (transitive); no build output needed.
+  '@scarf/scarf': false
+  '@swc/core': true
 
 # Catalogs hold ONLY deps shared by more than one workspace package. Single-consumer
 # deps are pinned directly in their own package.json.
 catalog:
   typescript: ^7.0.2
+  vitest: ^4.1.7
+  '@vitest/coverage-v8': ^4.1.7
+  '@types/node': '26'
+  supertest: ^7.1.4
+  '@types/supertest': ^7.2.0
 
 catalogs:
   # TypeScript 6 (last release with the classic JS API): required by typescript-eslint
