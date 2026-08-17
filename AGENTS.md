@@ -33,7 +33,7 @@ Apps are served through [portless](https://www.npmjs.com/package/portless) (a pi
 | Need to…                         | Look at                                               |
 | -------------------------------- | ----------------------------------------------------- |
 | Add a package                    | CONTRIBUTING.md → "Adding a package"                  |
-| Change shared TS config          | `packages/tsconfigs/` (TS 7 via `catalog:`)           |
+| Change shared TS config          | `packages/@shared/tsconfigs/` (TS 7 via `catalog:`)   |
 | Understand lint/format scopes    | `prettier.config.ts`, `oxfmt.config.ts`, CONTRIBUTING |
 | Change task pipelines / caching  | `turbo.json` (package tasks over root tasks)          |
 | Change git hooks / staged checks | `.husky/`, `lint-staged.config.mjs`                   |

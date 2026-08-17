@@ -18,11 +18,12 @@ nub install
 
 ## Repository layout
 
-| Path                 | Purpose                                                        |
-| -------------------- | -------------------------------------------------------------- |
-| `apps/*`             | Runnable applications (dev servers, demos, playgrounds)        |
-| `packages/*`         | Libraries (eventually published under the `@elegantech` scope) |
-| `packages/tsconfigs` | Shared TypeScript configs (`base.json`, `library.json`)        |
+| Path                         | Purpose                                                        |
+| ---------------------------- | -------------------------------------------------------------- |
+| `apps/*`                     | Runnable applications (dev servers, demos, playgrounds)        |
+| `packages/*`                 | Libraries (eventually published under the `@elegantech` scope) |
+| `packages/@shared/*`         | Private internal packages — never published                    |
+| `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                     |
 
 ## Everyday scripts
 
@@ -60,14 +61,24 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 
 - **TypeScript 7** (native compiler) is the workspace default, via the pnpm catalog: use `"typescript": "catalog:"` in packages.
 - The **root** uses TypeScript 6 (`catalog:ts6`) only because `typescript-eslint` still needs the classic JS API; this goes away once it supports the TS 7 native API (expected around TS 7.1).
-- New packages extend the shared configs from `@elegantech/tsconfigs` (add it as a `workspace:*` devDependency):
+- New packages extend the shared configs from `@shared/tsconfigs` (add it as a `workspace:*` devDependency). Packages that need legacy decorator metadata (NestJS/TypeORM) extend `nest-library.json` instead of `library.json`.
+- Packages use a **two-tsconfig pattern** because test specs live co-located in `src/`: `tsconfig.json` covers the whole program (editor, `lint:types`, oxlint's type-aware rules), while `tsconfig.build.json` emits to `dist` excluding specs:
 
 ```jsonc
-// packages/<name>/tsconfig.json
+// packages/<name>/tsconfig.json — no emit concerns; includes specs and configs
 {
-  "extends": "@elegantech/tsconfigs/library.json",
+  "extends": "@shared/tsconfigs/library.json",
+  "include": ["src", "vitest.config.ts"],
+}
+```
+
+```jsonc
+// packages/<name>/tsconfig.build.json — what `build` runs (tsc -p tsconfig.build.json)
+{
+  "extends": "./tsconfig.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src" },
   "include": ["src"],
+  "exclude": ["src/**/*.spec.ts"],
 }
 ```
 
@@ -97,10 +108,15 @@ Apps wire portless through their own `package.json`:
 
 This repo follows [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook). Write commits — and everything else in this repo — **in English**.
 
+Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+
+Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
+
 ```
-feat(serializer): support sparse fieldsets
-fix: handle null relationships in included resources
-docs: document pagination helpers
+feat(core): support sparse fieldset types
+fix(nestjs-typeorm): handle null relationships in included resources
+docs(testing): document pagination matchers
+chore: initialize monorepo tooling
 ```
 
 The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → eslint → oxfmt/prettier over staged files) and `commit-msg` runs commitlint.
