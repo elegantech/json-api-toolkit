@@ -7,7 +7,8 @@
  * - Oxlint needs `--no-error-on-unmatched-pattern` (otherwise it exits non-zero when a commit stages only non-JS/TS
  *   files),
  * - ESLint needs `--no-warn-ignored`
- * - Oxfmt skips unsupported formats on its own, and
+ * - Oxfmt skips unsupported formats within a set, but needs `--no-error-on-unmatched-pattern` for the case where the
+ *   whole set is unsupported (a commit staging only *.sh, say), and
  * - Prettier needs `--ignore-unknown` (its real scope — *.sh and *.md only — is encoded in prettier.config.ts via
  *   requirePragma).
  *
@@ -20,7 +21,7 @@ export default {
   '*': [
     'oxlint --fix --no-error-on-unmatched-pattern',
     'eslint --fix --no-warn-ignored',
-    'oxfmt',
+    'oxfmt --no-error-on-unmatched-pattern',
     'prettier --write --ignore-unknown',
   ],
 };
