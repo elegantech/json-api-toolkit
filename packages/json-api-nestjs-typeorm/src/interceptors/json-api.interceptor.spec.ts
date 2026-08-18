@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { IJsonApiMultipleResponse, IJsonApiSingleResponse } from '@elegantech/json-api-core';
 
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
+import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
 import { JsonApiInterceptor } from './json-api.interceptor.js';
 
@@ -59,6 +60,27 @@ class InterceptorVault {
 
   @Column('varchar')
   secretValue?: string;
+}
+
+// The per-property form of the same statement. `secretValue` is hidden by the
+// resource-level `fieldsExclude` above; `passwordHash` by its own declaration; and
+// `internalScore` declares only query restrictions, so it is still serialized —
+// the axes are independent in both directions.
+@JsonApiResource({ resourceType: 'accounts' })
+class InterceptorAccount {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  email?: string;
+
+  @Column('varchar')
+  @JsonApiResourceField({ hidden: true })
+  passwordHash?: string;
+
+  @Column('int')
+  @JsonApiResourceField({ filterable: false, sortable: false })
+  internalScore?: number;
 }
 
 // Self-referential to-one with a `<relation>Id` FK mirror — exercises linkage
@@ -232,6 +254,22 @@ describe('JsonApiInterceptor', () => {
     const result = (await run(vault, '/vaults/v1', {})) as IJsonApiSingleResponse;
 
     expect(result.data.attributes).toEqual({ label: 'box' });
+  });
+
+  it('omits a `hidden` property from attributes, and keeps a query-restricted one', async () => {
+    const account = Object.assign(new InterceptorAccount(), {
+      id: 'a1',
+      email: 'jane@example.test',
+      passwordHash: 'argon2id$…',
+      internalScore: 42,
+    });
+
+    const result = (await run(account, '/accounts/a1', {})) as IJsonApiSingleResponse;
+
+    // `passwordHash` is gone (per-property `hidden`), `internalScore` survives
+    // (`filterable`/`sortable` say nothing about the response) and `email` is
+    // untouched.
+    expect(result.data.attributes).toEqual({ email: 'jane@example.test', internalScore: 42 });
   });
 
   it('emits to-one linkage from the FK id when the relation is not loaded', async () => {

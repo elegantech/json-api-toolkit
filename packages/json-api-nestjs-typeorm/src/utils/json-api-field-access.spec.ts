@@ -37,6 +37,22 @@ class Article {
   @JsonApiResourceField({ hidden: true })
   passwordHash?: string;
 
+  // The query axes: independent of `hidden` and of each other. Nothing in TypeORM's
+  // metadata implies either, so a declaration is their only source.
+  @Column('int')
+  @JsonApiResourceField({ filterable: false })
+  internalScore?: number;
+
+  @Column('varchar')
+  @JsonApiResourceField({ sortable: false })
+  biography?: string;
+
+  // A genuinely secret column states all three: `hidden` alone would leave the value
+  // probeable through `filter` and its ordering observable through `sort`.
+  @Column('varchar')
+  @JsonApiResourceField({ hidden: true, filterable: false, sortable: false })
+  recoveryToken?: string;
+
   @Column('varchar')
   @JsonApiResourceField({ readOnly: true })
   slug?: string;
@@ -145,6 +161,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -153,14 +171,48 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
     });
   });
 
-  it('makes a `hidden` field unreadable while keeping it writable', () => {
+  it('makes a `hidden` field unreadable while keeping it writable, filterable and sortable', () => {
     expect(resolveJsonApiFieldAccess(Article, 'passwordHash')).toEqual({
       readable: false,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
+    });
+  });
+
+  it('refuses a `filterable: false` field in `filter` and leaves every other axis alone', () => {
+    expect(resolveJsonApiFieldAccess(Article, 'internalScore')).toEqual({
+      readable: true,
+      creatable: true,
+      updatable: true,
+      filterable: false,
+      sortable: true,
+    });
+  });
+
+  it('refuses a `sortable: false` field in `sort` and leaves every other axis alone', () => {
+    expect(resolveJsonApiFieldAccess(Article, 'biography')).toEqual({
+      readable: true,
+      creatable: true,
+      updatable: true,
+      filterable: true,
+      sortable: false,
+    });
+  });
+
+  it('closes the whole query surface only when the field declares all three axes', () => {
+    expect(resolveJsonApiFieldAccess(Article, 'recoveryToken')).toEqual({
+      readable: false,
+      creatable: true,
+      updatable: true,
+      filterable: false,
+      sortable: false,
     });
   });
 
@@ -169,6 +221,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -177,6 +231,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: true,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -185,6 +241,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: false,
       creatable: true,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -193,6 +251,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -201,6 +261,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -209,6 +271,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -217,6 +281,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -225,6 +291,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: true,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -233,14 +301,18 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: false,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
-  it('honours the resource-level `fieldsExclude` as the equivalent of `hidden`', () => {
+  it('honours the resource-level `fieldsExclude` as the equivalent of `hidden`, query axes untouched', () => {
     expect(resolveJsonApiFieldAccess(Ledger, 'internalNote')).toEqual({
       readable: false,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -249,6 +321,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -260,6 +334,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
 
     // The base's `readOnly: true` is gone: what the subclass declares is all of it.
@@ -267,6 +343,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: false,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -280,6 +358,8 @@ describe('resolveJsonApiFieldAccess', () => {
       // subclass' weaker `readOnly: 'onUpdate'` cannot give the create back.
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -288,6 +368,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: false,
       updatable: false,
+      filterable: true,
+      sortable: true,
     });
   });
 
@@ -296,6 +378,8 @@ describe('resolveJsonApiFieldAccess', () => {
       readable: true,
       creatable: true,
       updatable: true,
+      filterable: true,
+      sortable: true,
     });
   });
 });

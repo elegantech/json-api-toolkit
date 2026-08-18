@@ -42,6 +42,7 @@ import {
   isTypeOrmEntityClass,
 } from '#/entity/entity-introspection.js';
 import { getRelationIdMirrorMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
+import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
@@ -86,6 +87,19 @@ const isJsonApiDocument = (value: unknown): value is JsonApiResponse => {
 
   return isPlainRecord(data) && 'type' in data && 'id' in data;
 };
+
+/**
+ * `readable` memo, per resource class and property name.
+ *
+ * Serialization is the hot path — this runs for every resource object of every response — while `readable` depends only
+ * on metadata fixed at class-decoration time. Resolving it is not free (`resolveJsonApiFieldAccess` scans TypeORM's
+ * metadata-args storage and reads `Reflect` metadata), so it is resolved once per class + property and reused. Keyed by
+ * class rather than pre-computed as a set of hidden keys, because the serialized attribute keys are the exact
+ * candidates and enumerating a class' declared fields up front is not possible for a plain, non-entity resource.
+ *
+ * A `WeakMap` so a class that becomes garbage (runtime-generated resources, per-test classes) takes its memo with it.
+ */
+const readableAttributeMemo = new WeakMap<ResourceClass, Map<string, boolean>>();
 
 const incompatibleResponseError = new HttpException(
   {
@@ -241,6 +255,33 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
+   * A memoized `readable` predicate for one resource class — see {@link readableAttributeMemo}.
+   */
+  private readableAttributeCache(resourceClass: ResourceClass): (property: string) => boolean {
+    const cached = readableAttributeMemo.get(resourceClass);
+
+    const memo = cached ?? new Map<string, boolean>();
+
+    if (!cached) {
+      readableAttributeMemo.set(resourceClass, memo);
+    }
+
+    return (property: string): boolean => {
+      const known = memo.get(property);
+
+      if (known !== undefined) {
+        return known;
+      }
+
+      const { readable } = resolveJsonApiFieldAccess(resourceClass, property);
+
+      memo.set(property, readable);
+
+      return readable;
+    };
+  }
+
+  /**
    * Relation property names declared on the resource's entity (`[]` for non-entity resources).
    */
   private relationPropertyKeys(resource: object): string[] {
@@ -329,9 +370,16 @@ export class JsonApiInterceptor implements NestInterceptor {
       }
     }
 
-    // Honour the resource's `fieldsExclude` — columns never serialised (e.g. secrets).
-    for (const key of this.getResourceMetadata(resource)?.fieldsExclude ?? []) {
-      delete attributes[key];
+    // Honour the resolved field access: an unreadable attribute is never serialised.
+    // That is the per-property `@JsonApiResourceField({ hidden: true })` and the
+    // resource-level `fieldsExclude` at once — the resolver folds the latter into
+    // `readable`, so both forms go through one check.
+    const isReadable = this.readableAttributeCache(resource.constructor as ResourceClass);
+
+    for (const key of Object.keys(attributes)) {
+      if (!isReadable(key)) {
+        delete attributes[key];
+      }
     }
 
     const type = this.getResourceType(resource);

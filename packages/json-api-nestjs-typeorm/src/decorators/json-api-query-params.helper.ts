@@ -1,7 +1,7 @@
 import { Reflector } from '@nestjs/core';
 import { ApiQuery, type ApiQueryOptions } from '@nestjs/swagger';
 
-import type { ClassType, ResourceClass } from '@elegantech/json-api-core';
+import type { ClassType, IJsonApiFieldAccess, ResourceClass } from '@elegantech/json-api-core';
 
 import { JsonApiResource, type JsonApiResourceMetadata } from '#/decorators/json-api-resource.decorator.js';
 import { getEntityColumnKeys, isTypeOrmEntityClass } from '#/entity/entity-introspection.js';
@@ -10,6 +10,7 @@ import {
   getRelationIdMirrorMap,
   getRelationTargetMap,
 } from '#/entity/entity-metadata.js';
+import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 
 const reflector = new Reflector();
 
@@ -69,6 +70,11 @@ const collectIncludePaths = (rootEntity: ClassType<object>): string[] => {
  *
  * Every route documents `include` + `fields`; collections additionally document `page` / `sort` / `filter` (those don't
  * apply to a member fetch).
+ *
+ * Each of those three reflects **its own** access axis, resolved through `resolveJsonApiFieldAccess`: `readable` for
+ * the sparse fieldset, `filterable` for `filter`, `sortable` for `sort`. They are independent, so a field hidden from
+ * responses stays offered as a filter and a sort target unless it declares otherwise — see
+ * `IJsonApiResourceFieldOptions`.
  */
 export const buildJsonApiQueryParamsDecorators = (
   entity: ResourceClass,
@@ -90,23 +96,31 @@ export const buildJsonApiQueryParamsDecorators = (
   const columns =
     metadata.fields.length > 0 ? metadata.fields : isEntityResource(entity) ? getEntityColumnKeys(entity) : [];
 
-  // Columns never returned in `attributes` aren't opt-in sparse fields, so they stay
-  // out of the `fields` enum: the `id` (always returned), the `@RelationId` FK mirror
-  // columns (surfaced as relationship linkage), and any `fieldsExclude` column. They
-  // remain valid as sort fields.
-  const hiddenColumns = new Set<string>([
+  // Structural exclusions from the sparse-fieldset enum — nothing to do with field
+  // access: the `id` (always returned, never opt-in) and the `@RelationId` FK mirror
+  // columns (surfaced as relationship linkage, never as attributes). They stay
+  // filterable and sortable.
+  const structuralNonAttributes = new Set<string>([
     metadata.idPropertyName,
-    ...(metadata.fieldsExclude ?? []),
     ...(isEntityResource(entity) ? getRelationIdMirrorMap(entity).values() : []),
   ]);
 
   // Computed attributes (validated non-column properties, e.g. `@AfterLoad`
   // display fields) are sparse-selectable like any attribute — but they are
-  // NOT sortable (nothing to order by in SQL), so they only join the `fields`
-  // enum below.
+  // NOT sortable or filterable (nothing to order or match in SQL), so they only
+  // join the `fields` enum below.
   const computedAttributes = isEntityResource(entity) ? getEntityComputedAttributeKeys(entity) : [];
 
-  const fieldColumns = [...columns.filter((column) => !hiddenColumns.has(column)), ...computedAttributes];
+  // One axis per enum, resolved from the same declaration — `readable` for the
+  // sparse fieldset, `filterable` for `filter`, `sortable` for `sort`. The axes are
+  // independent: a field hidden from responses is still offered as a filter and a
+  // sort unless it declares `filterable: false` / `sortable: false` too.
+  const access = (property: string): IJsonApiFieldAccess => resolveJsonApiFieldAccess(entity, property);
+
+  const fieldColumns = [
+    ...columns.filter((column) => !structuralNonAttributes.has(column) && access(column).readable),
+    ...computedAttributes.filter((attribute) => access(attribute).readable),
+  ];
 
   const decorators: MethodDecorator[] = [
     ApiQuery(
@@ -129,7 +143,9 @@ export const buildJsonApiQueryParamsDecorators = (
   ];
 
   if (options.isCollection) {
-    const sortValues = columns.flatMap((column) => [column, `-${column}`]);
+    const filterColumns = columns.filter((column) => access(column).filterable);
+
+    const sortValues = columns.filter((column) => access(column).sortable).flatMap((column) => [column, `-${column}`]);
 
     decorators.push(
       ApiQuery({
@@ -158,9 +174,16 @@ export const buildJsonApiQueryParamsDecorators = (
         style: 'deepObject',
         explode: true,
         schema: { type: 'object', additionalProperties: true },
+        // `filter` has no enum form — its keys are nested relation paths, `$or` groups
+        // and per-operator objects — so the `filterable` axis is documented in prose
+        // instead. The enforcement is not in the document: the query layer answers 400
+        // for a field this list omits.
         description:
           'JSON:API filter, e.g. `filter[name]=foo`, `filter[age][$gte]=18`, `filter[$or][0][...]`. ' +
-          'Operators: $eq, $ne, $gt, $gte, $lt, $lte, $like, $ilike, $in, $between, $isnull.',
+          'Operators: $eq, $ne, $gt, $gte, $lt, $lte, $like, $ilike, $in, $between, $isnull.' +
+          (filterColumns.length > 0
+            ? ` Filterable fields: ${filterColumns.join(', ')} (plus fields of included relations, via dot-notation). Any other field is rejected with 400.`
+            : ''),
       })
     );
   }

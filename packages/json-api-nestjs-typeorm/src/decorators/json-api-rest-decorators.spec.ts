@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { Column } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
+import { JsonApiResourceField } from './json-api-resource-field.decorator.js';
 import { JsonApiResource } from './json-api-resource.decorator.js';
 import {
   JsonApiCreateResource,
@@ -74,6 +75,90 @@ describe('JSON:API route decorators — query-param OpenAPI docs', () => {
     expect(names).toEqual(
       expect.arrayContaining(['include', 'fields[widgets]', 'sort', 'filter', 'page[number]', 'page[size]'])
     );
+  });
+});
+
+// One property per axis, to check that each query enum reflects its own — and only
+// its own. The three are independent: `hidden` is about the response, `filterable` /
+// `sortable` about the query surface.
+@JsonApiResource({ resourceType: 'accounts' })
+class Account {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  email?: string;
+
+  // The motivating case: a jsonb locale map whose resolved text is what ships, while
+  // searching inside it is exactly what the column is for.
+  @Column('jsonb')
+  @JsonApiResourceField({ hidden: true })
+  translations?: Record<string, string>;
+
+  @Column('int')
+  @JsonApiResourceField({ filterable: false })
+  internalScore?: number;
+
+  @Column('varchar')
+  @JsonApiResourceField({ sortable: false })
+  biography?: string;
+}
+
+class AccountController {
+  @JsonApiFetchResourceCollection(Account)
+  getMany(): void {}
+}
+
+// `@ApiQuery({ isArray: true, enum })` is stored as an array schema whose items
+// carry the enum.
+interface IDocumentedQueryParam {
+  name: string;
+  in: string;
+  description?: string;
+  schema?: { items?: { enum?: string[] } };
+}
+
+const accountQueryParam = (name: string): IDocumentedQueryParam | undefined => {
+  const handler = Object.getOwnPropertyDescriptor(AccountController.prototype, 'getMany')?.value as object | undefined;
+
+  const params = (Reflect.getMetadata('swagger/apiParameters', handler ?? {}) as IDocumentedQueryParam[]) ?? [];
+
+  return params.find((param) => param.in === 'query' && param.name === name);
+};
+
+const accountQueryEnum = (name: string): string[] | undefined => accountQueryParam(name)?.schema?.items?.enum;
+
+describe('JSON:API route decorators — one access axis per query enum', () => {
+  it('offers only `readable` attributes as sparse fields', () => {
+    const fields = accountQueryEnum('fields[accounts]');
+
+    expect(fields).toEqual(expect.arrayContaining(['email', 'internalScore', 'biography']));
+
+    // `hidden`: never serialized, so never worth selecting.
+    expect(fields).not.toContain('translations');
+
+    // Structural, unrelated to access: `id` is always returned.
+    expect(fields).not.toContain('id');
+  });
+
+  it('offers only `sortable` columns as sort fields, hidden ones included', () => {
+    const sort = accountQueryEnum('sort');
+
+    expect(sort).toEqual(expect.arrayContaining(['email', '-email', 'internalScore', 'translations', '-translations']));
+
+    expect(sort).not.toContain('biography');
+
+    expect(sort).not.toContain('-biography');
+  });
+
+  it('documents only `filterable` columns as filter targets, hidden ones included', () => {
+    const description = accountQueryParam('filter')?.description ?? '';
+
+    expect(description).toContain('translations');
+
+    expect(description).toContain('biography');
+
+    expect(description).not.toContain('internalScore');
   });
 });
 

@@ -15,6 +15,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_PAGE_SIZE } from '../constants.js';
+import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
 import { JsonApiQueryParamsDto } from '../dto/json-api-query-params.dto.js';
 import {
@@ -81,6 +82,50 @@ class TestNode {
   @ManyToOne(() => TestNode)
   parent?: TestNode;
 }
+
+// The query axes. `hidden` restricts the response and nothing else, while
+// `filterable` / `sortable` restrict the query surface and nothing else.
+@JsonApiResource({ resourceType: 'vaults' })
+class TestVault {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  name?: string;
+}
+
+@JsonApiResource({ resourceType: 'accounts' })
+class TestAccount {
+  @Column('uuid')
+  id?: string;
+
+  // Hidden from responses (the served text is derived from it), yet searching
+  // inside it is what the column is for.
+  @Column('jsonb')
+  @JsonApiResourceField({ hidden: true })
+  translations?: Record<string, unknown>;
+
+  @Column('int')
+  @JsonApiResourceField({ filterable: false })
+  internalScore?: number;
+
+  @Column('varchar')
+  @JsonApiResourceField({ sortable: false })
+  biography?: string;
+
+  // Closed to the query surface as a whole: a dotted path must not reach through it.
+  @ManyToOne(() => TestVault)
+  @JsonApiResourceField({ filterable: false, sortable: false })
+  vault?: TestVault;
+}
+
+// The `{ errors: [...] }` body a JsonApiHttpException carries.
+const errorsOf = (error: unknown): Array<{ status?: string; code?: string; detail?: string; source?: unknown }> =>
+  error instanceof HttpException
+    ? ((
+        error.getResponse() as { errors?: Array<{ status?: string; code?: string; detail?: string; source?: unknown }> }
+      ).errors ?? [])
+    : [];
 
 describe('buildWhere', () => {
   it('returns a single empty group when no filter is given', () => {
@@ -190,6 +235,44 @@ describe('buildWhere', () => {
     }
   });
 
+  it('throws a 400 for a filter on a field the resource declares `filterable: false`', () => {
+    expect.assertions(3);
+
+    try {
+      buildWhere({ internalScore: '10' }, TestAccount);
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+
+      // Same shape and `source.parameter` convention as an unknown field: to a
+      // client, a field the resource declines to expose and one it does not have
+      // are the same answer.
+      expect(errorsOf(error)[0]).toMatchObject({ status: '400', code: 'badRequest' });
+
+      expect(errorsOf(error)[0]?.source).toEqual({ parameter: 'filter[internalScore]' });
+    }
+  });
+
+  it('throws a 400 for a filter reaching through a non-filterable relation', () => {
+    expect.assertions(2);
+
+    try {
+      buildWhere({ vault: { name: 'x' } }, TestAccount);
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+
+      // Reported at the refused segment, not at the leaf.
+      expect(errorsOf(error)[0]?.source).toEqual({ parameter: 'filter[vault]' });
+    }
+  });
+
+  it('keeps filtering a merely `hidden` field', () => {
+    const where = buildWhere({ translations: { $valueInAnyKeyIlike: 'x' } }, TestAccount);
+
+    expect(where).toHaveLength(1);
+
+    expect(where[0]).toHaveProperty('translations');
+  });
+
   it('throws a 422 when $valueInAnyKey* targets a non-jsonb column', () => {
     expect.assertions(1);
 
@@ -242,6 +325,34 @@ describe('buildOrder', () => {
         expect(error instanceof HttpException && error.getStatus()).toBe(400);
       }
     }
+  });
+
+  it('throws a 400 for a sort on a field the resource declares `sortable: false`', () => {
+    expect.assertions(3);
+
+    try {
+      buildOrder(TestAccount, 'biography');
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+
+      expect(errorsOf(error)[0]).toMatchObject({ status: '400', code: 'badRequest' });
+
+      expect(errorsOf(error)[0]?.source).toEqual({ parameter: 'sort' });
+    }
+  });
+
+  it('throws a 400 for a sort reaching through a non-sortable relation', () => {
+    expect.assertions(1);
+
+    try {
+      buildOrder(TestAccount, 'vault.name');
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+    }
+  });
+
+  it('keeps sorting by a merely `hidden` field', () => {
+    expect(buildOrder(TestAccount, '-translations')).toEqual({ translations: 'DESC' });
   });
 });
 

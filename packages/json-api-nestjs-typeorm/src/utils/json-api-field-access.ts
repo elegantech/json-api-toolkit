@@ -50,6 +50,10 @@ const detectColumnFieldOptions = (
 /**
  * Narrows an access set by one declaration. Every member of {@link IJsonApiResourceFieldOptions} can only take a
  * permission away, never grant one back, so applying declarations in any order yields the same result.
+ *
+ * The three axes are applied independently: `hidden` says nothing about the query surface, and `filterable` /
+ * `sortable` say nothing about the response — which is what makes `{ hidden: true }` alone a projection statement
+ * rather than a secrecy one.
  */
 const applyFieldOptions = (
   access: IJsonApiFieldAccess,
@@ -58,6 +62,8 @@ const applyFieldOptions = (
   readable: access.readable && options.hidden !== true,
   creatable: access.creatable && options.readOnly !== true,
   updatable: access.updatable && options.readOnly === undefined,
+  filterable: access.filterable && options.filterable !== false,
+  sortable: access.sortable && options.sortable !== false,
 });
 
 /**
@@ -67,15 +73,27 @@ const applyFieldOptions = (
  * 2. TypeORM auto-detection, for entity classes only: ORM-managed column modes are never writable, and a column declared
  *    non-updatable is settable on create then immutable.
  * 3. The resource-level `fieldsExclude` on `@JsonApiResource` — the resource-wide equivalent of `hidden`, kept working
- *    alongside the newer, colocated declaration.
+ *    alongside the newer, colocated declaration. It narrows `readable` and **nothing else**: it has always meant "not
+ *    serialized", consumers filter on excluded columns on purpose (a jsonb locale map searched with the
+ *    `$valueInAnyKey*` operators while only its resolved text ships), and widening it to the query axes would break
+ *    them silently.
+ *
+ * The query axes (`filterable`, `sortable`) have no ORM auto-detection: nothing in a column's metadata says whether a
+ * client may search or order by it, so they are declaration-only.
  *
  * Everything defaults to permitted and every source is restrictive, so the sources simply combine: an explicit `hidden`
- * on an auto-detected managed column resolves to `{ readable: false, creatable: false, updatable: false }`. That is
- * also why no precedence rule and no widening check are needed — a declaration more permissive than the ORM is not
- * expressible.
+ * on an auto-detected managed column resolves to an unreadable, unwritable — but still filterable and sortable — field.
+ * That is also why no precedence rule and no widening check are needed: a declaration more permissive than the ORM is
+ * not expressible.
  */
 export const resolveJsonApiFieldAccess = (entityClass: ClassType<object>, property: string): IJsonApiFieldAccess => {
-  let access: IJsonApiFieldAccess = { readable: true, creatable: true, updatable: true };
+  let access: IJsonApiFieldAccess = {
+    readable: true,
+    creatable: true,
+    updatable: true,
+    filterable: true,
+    sortable: true,
+  };
 
   const detected = isTypeOrmEntityClass(entityClass) ? detectColumnFieldOptions(entityClass, property) : undefined;
 

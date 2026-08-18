@@ -40,6 +40,7 @@ import {
   isUuidColumnType,
 } from '#/entity/entity-metadata.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
+import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import { type ClassType, DEFAULT_PAGE_SIZE, type IJsonApiError } from '@elegantech/json-api-core';
 
 const reflector = new Reflector();
@@ -289,12 +290,30 @@ const validateFilterUuidValues = (
 type FieldPathResolution =
   | { kind: 'column'; type: unknown; isArray: boolean }
   | { kind: 'relation'; target: ClassType<object> }
-  | { kind: 'unknown'; badSegment: string; depth: number };
+  | { kind: 'unknown'; badSegment: string; depth: number }
+  | { kind: 'refused'; badSegment: string; depth: number };
 
 /**
- * Resolve a (possibly dotted) filter/sort path to a column type, a relation target, or unknown.
+ * The query axis a path is walked for. Both are checked **per segment**, not only on the leaf: a relation declared
+ * `filterable: false` must not be a way around itself — `filter[credentials][id]` would otherwise reach through a
+ * relation the resource refuses to expose to the query surface. Checking every segment also means the refusal is
+ * reported where it happens, at the exact segment, like an unknown segment already is.
  */
-const resolveFieldPath = (entityClass: ClassType<object>, segments: string[]): FieldPathResolution => {
+type QueryAxis = 'filterable' | 'sortable';
+
+/**
+ * Resolve a (possibly dotted) filter/sort path to a column type, a relation target, unknown — or, when an `axis` is
+ * given, refused: the segment exists but the resource does not expose it to that axis.
+ *
+ * `refused` and `unknown` are deliberately the same answer to the caller (a 400 naming the segment): "not a filterable
+ * field of this resource" is exactly what both mean to a client, and telling them apart would disclose the existence of
+ * a field the resource declined to expose.
+ */
+const resolveFieldPath = (
+  entityClass: ClassType<object>,
+  segments: string[],
+  axis?: QueryAxis
+): FieldPathResolution => {
   let cursor = entityClass;
 
   for (let index = 0; index < segments.length; index++) {
@@ -303,6 +322,12 @@ const resolveFieldPath = (entityClass: ClassType<object>, segments: string[]): F
     const columnTypes = getColumnTypeMap(cursor);
 
     const relations = getRelationTargetMap(cursor);
+
+    const exists = columnTypes.has(segment) || relations.has(segment);
+
+    if (exists && axis && !resolveJsonApiFieldAccess(cursor, segment)[axis]) {
+      return { kind: 'refused', badSegment: segment, depth: index };
+    }
 
     if (index === segments.length - 1) {
       if (columnTypes.has(segment)) {
@@ -354,11 +379,14 @@ const operatorTypeError = (path: string[], operator: string, detail: string): IJ
 });
 
 /**
- * Walks the filter tree validating (1) every field / relation path exists on the resource — else a 400, mirroring
- * `?include` — and (2) each operator suits its column type — else a 422 (`$valueInAnyKey*` needs a jsonb column; LIKE /
- * comparison operators cannot apply to one). Without this an unknown field hit TypeORM as an
- * `EntityPropertyNotFoundError` 500, and a jsonb/operator mismatch as a Postgres 500. The 400 (unknown field) and 422
- * (operator/type) errors are collected separately so the caller throws the right status.
+ * Walks the filter tree validating (1) every field / relation path exists on the resource **and is `filterable`** —
+ * else a 400, mirroring `?include` — and (2) each operator suits its column type — else a 422 (`$valueInAnyKey*` needs
+ * a jsonb column; LIKE / comparison operators cannot apply to one). Without this an unknown field hit TypeORM as an
+ * `EntityPropertyNotFoundError` 500, and a jsonb/operator mismatch as a Postgres 500. The 400 (unknown or refused
+ * field) and 422 (operator/type) errors are collected separately so the caller throws the right status.
+ *
+ * A field the resource declares `filterable: false` is the same class of answer as a field it does not have — the
+ * resource does not offer it here — so it is the same 400, with the same shape and `source.parameter`.
  */
 const validateFilterFields = (
   node: unknown,
@@ -392,9 +420,9 @@ const validateFilterFields = (
       continue;
     }
 
-    const resolution = resolveFieldPath(entityClass, segments);
+    const resolution = resolveFieldPath(entityClass, segments, 'filterable');
 
-    if (resolution.kind === 'unknown') {
+    if (resolution.kind === 'unknown' || resolution.kind === 'refused') {
       fieldErrors.push(
         unknownFieldError([...basePath, ...segments.slice(0, resolution.depth + 1)], resolution.badSegment, 'filter')
       );
@@ -439,7 +467,8 @@ const validateFilterFields = (
  * root-level object (TypeORM ORs the array). Supports `filter[field]=v`, `filter[field][$op]=v`,
  * `filter[relation][field]=v`, and `filter[$or][n][...]`.
  *
- * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have.
+ * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, or one it
+ *   declares `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent).
  * @throws JsonApiHttpException 422 when an operator is incompatible with its column type, or a UUID column filter
  *   carries a malformed value.
  */
@@ -512,9 +541,12 @@ export function buildWhere<TEntity extends object>(
 
 /**
  * Converts `?sort=-createdAt,name` to a TypeORM `order` object. Every field must be a column of the resource (or a
- * column reached through a relation by dot-notation, nested for TypeORM); unknown or non-column fields are rejected
- * with a 400, mirroring `?include` — otherwise an unknown field reached TypeORM as an `EntityPropertyNotFoundError`
- * 500.
+ * column reached through a relation by dot-notation, nested for TypeORM) that the resource does not declare `sortable:
+ * false`; unknown, non-column and refused fields are rejected with a 400, mirroring `?include` — otherwise an unknown
+ * field reached TypeORM as an `EntityPropertyNotFoundError` 500.
+ *
+ * `hidden` alone does not make a field unsortable — the axes are independent — so ordering by a hidden column stays
+ * possible (and observable) until the resource declares `sortable: false`.
  *
  * @throws JsonApiHttpException 400 listing every unsortable field.
  */
@@ -540,7 +572,7 @@ export function buildOrder<TEntity extends object>(
 
     const segments = field.split('.').filter(Boolean);
 
-    const resolution = resolveFieldPath(entityClass, segments);
+    const resolution = resolveFieldPath(entityClass, segments, 'sortable');
 
     if (resolution.kind !== 'column') {
       errors.push(unknownFieldError([], field, 'sort'));

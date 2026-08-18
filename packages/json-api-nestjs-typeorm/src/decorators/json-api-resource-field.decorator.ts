@@ -7,8 +7,13 @@ export type { IJsonApiFieldAccess, IJsonApiResourceFieldOptions } from '@elegant
 
 /**
  * Property decorator declaring how a single resource field may be used: `hidden` keeps it out of serialized responses,
- * `readOnly` keeps it out of the write documents. Both members only ever restrict — see
- * {@link IJsonApiResourceFieldOptions} — so the declaration can narrow what the ORM allows but can never widen it.
+ * `readOnly` keeps it out of the write documents, `filterable: false` keeps it out of `filter[...]` and `sortable:
+ * false` out of `sort`. Every member only ever restricts — see {@link IJsonApiResourceFieldOptions} — so the
+ * declaration can narrow what the ORM allows but can never widen it.
+ *
+ * The three axes are independent: `hidden` hides a field from responses and from nothing else, so it stays probeable
+ * through `filter` and its ordering stays observable through `sort`. A genuinely secret field declares all three — `{
+ * hidden: true, filterable: false, sortable: false }`.
  *
  * Applies to TypeORM entities and to plain resource classes alike; on a plain class it is the only source of field
  * access, since there is no ORM metadata to derive anything from. Read it back with `resolveJsonApiFieldAccess`
