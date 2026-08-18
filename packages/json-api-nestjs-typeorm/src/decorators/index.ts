@@ -12,6 +12,8 @@ export * from './json-api-raw-body.decorator.js';
 
 export * from './json-api-raw-response.decorator.js';
 
+export * from './json-api-resource-field.decorator.js';
+
 export * from './json-api-resource-query-params.decorator.js';
 
 export * from './json-api-resource.decorator.js';

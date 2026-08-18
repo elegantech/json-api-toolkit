@@ -19,3 +19,5 @@ export const JSON_API_RAW_BODY_METADATA = 'jsonapi.rawBody' as const;
 export const JSON_API_BODY_METADATA_KEY = 'jsonapi.body.dto' as const;
 
 export const JSON_API_EXTRA_MODELS_KEY = 'jsonapi.extraModels' as const;
+
+export const JSON_API_RESOURCE_FIELD_METADATA = 'jsonapi.resourceField' as const;

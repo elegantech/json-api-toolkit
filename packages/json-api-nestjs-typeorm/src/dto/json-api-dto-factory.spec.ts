@@ -24,6 +24,7 @@ import type { ClassType } from '@elegantech/json-api-core';
 
 import { JSON_API_EXTRA_MODELS_KEY } from '#/constants.js';
 
+import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
 import {
   clearJsonApiDtoCache,
@@ -82,6 +83,44 @@ class ManagedWidget {
   version?: number;
 }
 
+// The field access model end to end, on one resource: a secret nobody reads back,
+// a reference fixed at creation, and an attribute computed at read time.
+@JsonApiResource({ resourceType: 'accounts' })
+class Account {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  name?: string;
+
+  @Column('varchar')
+  @JsonApiResourceField({ hidden: true })
+  passwordHash?: string;
+
+  @Column('varchar')
+  @JsonApiResourceField({ readOnly: 'onUpdate' })
+  reference?: string;
+
+  // Validated, but backed by no column: computed at read time, so there is
+  // nothing a write document could write it to.
+  @IsString()
+  displayName?: string;
+}
+
+// The resource-level equivalent of `hidden`, which until now reached the
+// serializer and the query enums but never the documents.
+@JsonApiResource({ resourceType: 'ledgers', fieldsExclude: ['internalNote'] })
+class Ledger {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  label?: string;
+
+  @Column('varchar')
+  internalNote?: string;
+}
+
 // Each generated DTO describes its own properties to Swagger through the OpenAPI
 // metadata factory — exactly the keys rendered for that schema.
 const openApiKeys = (dto: ClassType<unknown>): string[] => {
@@ -93,6 +132,7 @@ const openApiKeys = (dto: ClassType<unknown>): string[] => {
 
 interface IOpenApiProperty {
   readOnly?: boolean;
+  writeOnly?: boolean;
   type?: () => unknown;
   format?: string;
 }
@@ -216,31 +256,62 @@ describe('an empty whitelist means none, not all', () => {
   });
 });
 
+const MANAGED_KEYS = ['createdAt', 'updatedAt', 'deletedAt', 'version'];
+
 describe('ORM-managed columns are read-only', () => {
-  it('marks the managed timestamps and the version counter as readOnly', () => {
+  it('documents them readOnly on the served resource object', () => {
     clearJsonApiDtoCache(ManagedWidget);
 
-    const AttributesDto = documentSchema(getJsonApiCreateDto(ManagedWidget), 'AttributesDto');
+    const AttributesDto = schemaOf(getJsonApiResourceObjectDto(ManagedWidget).ExtraModels, 'AttributesDto');
 
-    for (const key of ['createdAt', 'updatedAt', 'deletedAt', 'version']) {
+    for (const key of MANAGED_KEYS) {
       expect(openApiProperty(AttributesDto, key)?.readOnly, key).toBe(true);
     }
   });
 
-  it('leaves a plain column writable', () => {
+  // The `readOnly` flag above is documentation; this is the runtime half. A
+  // member the write document does not declare is refused by the pipe, so
+  // leaving them out is what stops a client from setting a managed column.
+  it('leaves them out of both write documents entirely', () => {
     clearJsonApiDtoCache(ManagedWidget);
 
-    const property = openApiProperty(documentSchema(getJsonApiCreateDto(ManagedWidget), 'AttributesDto'), 'name');
+    const createKeys = openApiKeys(documentSchema(getJsonApiCreateDto(ManagedWidget), 'AttributesDto'));
 
-    expect(property).toBeDefined();
+    const updateKeys = openApiKeys(documentSchema(getJsonApiUpdateDto(ManagedWidget), 'AttributesDto'));
 
-    expect(property?.readOnly).toBeUndefined();
+    for (const key of MANAGED_KEYS) {
+      expect(createKeys, key).not.toContain(key);
+
+      expect(updateKeys, key).not.toContain(key);
+    }
+
+    expect(createKeys).toContain('name');
+
+    expect(updateKeys).toContain('name');
+  });
+
+  it('leaves a plain column writable and carrying no access flag at all', () => {
+    clearJsonApiDtoCache(ManagedWidget);
+
+    for (const AttributesDto of [
+      schemaOf(getJsonApiResourceObjectDto(ManagedWidget).ExtraModels, 'AttributesDto'),
+      documentSchema(getJsonApiCreateDto(ManagedWidget), 'AttributesDto'),
+      documentSchema(getJsonApiUpdateDto(ManagedWidget), 'AttributesDto'),
+    ]) {
+      const property = openApiProperty(AttributesDto, 'name');
+
+      expect(property, AttributesDto.name).toBeDefined();
+
+      expect(property?.readOnly, AttributesDto.name).toBeUndefined();
+
+      expect(property?.writeOnly, AttributesDto.name).toBeUndefined();
+    }
   });
 
   it('types the version counter as a number, not a date-time', () => {
     clearJsonApiDtoCache(ManagedWidget);
 
-    const AttributesDto = documentSchema(getJsonApiCreateDto(ManagedWidget), 'AttributesDto');
+    const AttributesDto = schemaOf(getJsonApiResourceObjectDto(ManagedWidget).ExtraModels, 'AttributesDto');
 
     const version = openApiProperty(AttributesDto, 'version');
 
@@ -250,6 +321,117 @@ describe('ORM-managed columns are read-only', () => {
 
     // Contrast: a managed timestamp documents as a date-time string.
     expect(openApiProperty(AttributesDto, 'createdAt')?.type?.()).toBe(String);
+  });
+});
+
+/**
+ * The attribute keys of one entity's three documents, in the order a reader thinks about them.
+ */
+const attributeKeysOf = (entity: ClassType<object>): { read: string[]; create: string[]; update: string[] } => {
+  clearJsonApiDtoCache(entity);
+
+  return {
+    read: openApiKeys(schemaOf(getJsonApiResourceObjectDto(entity).ExtraModels, 'AttributesDto')),
+    create: openApiKeys(documentSchema(getJsonApiCreateDto(entity), 'AttributesDto')),
+    update: openApiKeys(documentSchema(getJsonApiUpdateDto(entity), 'AttributesDto')),
+  };
+};
+
+describe("field access selects each document's attributes", () => {
+  it('keeps a plain writable column in all three, with no access flag', () => {
+    const keys = attributeKeysOf(Account);
+
+    expect(keys.read).toContain('name');
+
+    expect(keys.create).toContain('name');
+
+    expect(keys.update).toContain('name');
+  });
+
+  // `hidden` is about output only: the secret is still set and still changed,
+  // it is simply never echoed back — which is exactly OpenAPI's `writeOnly`.
+  it('drops a `hidden` attribute from the resource object while keeping it writable', () => {
+    const keys = attributeKeysOf(Account);
+
+    expect(keys.read).not.toContain('passwordHash');
+
+    expect(keys.create).toContain('passwordHash');
+
+    expect(keys.update).toContain('passwordHash');
+  });
+
+  it('documents a `hidden` attribute as writeOnly on the write documents', () => {
+    clearJsonApiDtoCache(Account);
+
+    for (const dto of [getJsonApiCreateDto(Account), getJsonApiUpdateDto(Account)]) {
+      const property = openApiProperty(documentSchema(dto, 'AttributesDto'), 'passwordHash');
+
+      expect(property?.writeOnly, dto.name).toBe(true);
+
+      expect(property?.readOnly, dto.name).toBeUndefined();
+    }
+  });
+
+  it("accepts a `readOnly: 'onUpdate'` attribute on create and refuses it afterwards", () => {
+    const keys = attributeKeysOf(Account);
+
+    expect(keys.read).toContain('reference');
+
+    expect(keys.create).toContain('reference');
+
+    expect(keys.update).not.toContain('reference');
+  });
+
+  // A computed attribute has no column to write to. The resolver deliberately
+  // does not apply that rule — it would make every relation non-writable — so
+  // the factory does, where the list is already attributes-only.
+  it('serves a computed attribute but accepts it in neither write document', () => {
+    const keys = attributeKeysOf(Account);
+
+    expect(keys.read).toContain('displayName');
+
+    expect(keys.create).not.toContain('displayName');
+
+    expect(keys.update).not.toContain('displayName');
+  });
+
+  it('documents an attribute no write document accepts as readOnly on the resource object', () => {
+    clearJsonApiDtoCache(Account);
+
+    const AttributesDto = schemaOf(getJsonApiResourceObjectDto(Account).ExtraModels, 'AttributesDto');
+
+    expect(openApiProperty(AttributesDto, 'displayName')?.readOnly).toBe(true);
+
+    // `readOnly: 'onUpdate'` still has a create: not read-only.
+    expect(openApiProperty(AttributesDto, 'reference')?.readOnly).toBeUndefined();
+  });
+
+  it('gives the resource-level `fieldsExclude` the same effect as `hidden`', () => {
+    const keys = attributeKeysOf(Ledger);
+
+    expect(keys.read).not.toContain('internalNote');
+
+    expect(keys.create).toContain('internalNote');
+
+    expect(keys.update).toContain('internalNote');
+
+    expect(keys.read).toContain('label');
+  });
+
+  // Swagger indexes schemas by class name, so the three attribute DTOs — now
+  // genuinely different shapes — must keep three different names.
+  it('keeps a distinct schema name per document now that their contents differ', () => {
+    clearJsonApiDtoCache(Account);
+
+    const names = [
+      schemaOf(getJsonApiResourceObjectDto(Account).ExtraModels, 'AttributesDto').name,
+      documentSchema(getJsonApiCreateDto(Account), 'AttributesDto').name,
+      documentSchema(getJsonApiUpdateDto(Account), 'AttributesDto').name,
+    ];
+
+    expect(names).toEqual(['AccountAttributesDto', 'AccountCreateAttributesDto', 'AccountUpdateAttributesDto']);
+
+    expect(new Set(names).size).toBe(3);
   });
 });
 

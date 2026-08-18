@@ -1,0 +1,51 @@
+import type { IJsonApiResourceFieldOptions, ResourceClass } from '@elegantech/json-api-core';
+
+import { JSON_API_RESOURCE_FIELD_METADATA } from '#/constants.js';
+
+// Re-exported for facade parity with the declaration model living in core.
+export type { IJsonApiFieldAccess, IJsonApiResourceFieldOptions } from '@elegantech/json-api-core';
+
+/**
+ * Property decorator declaring how a single resource field may be used: `hidden` keeps it out of serialized responses,
+ * `readOnly` keeps it out of the write documents. Both members only ever restrict — see
+ * {@link IJsonApiResourceFieldOptions} — so the declaration can narrow what the ORM allows but can never widen it.
+ *
+ * Applies to TypeORM entities and to plain resource classes alike; on a plain class it is the only source of field
+ * access, since there is no ORM metadata to derive anything from. Read it back with `resolveJsonApiFieldAccess`
+ * (`#/utils/`), which combines it with TypeORM's own knowledge and the resource-level `fieldsExclude`.
+ *
+ * The options are stored on the **class** (`target.constructor` — for a non-static property decorator `target` is the
+ * prototype) under the property name, so `Reflect.getMetadata` walks the constructor's prototype chain: a field
+ * declared on a base class resolves on every subclass, and a subclass may redeclare its own.
+ *
+ * **A redeclaration replaces, it does not merge.** `Reflect.getMetadata` returns the nearest declaration and stops, so
+ * a subclass restating a property its base already declared drops the base's options wholesale: a base declaring
+ * `readOnly` under a subclass declaring `hidden` resolves to hidden-but-writable. That is the decided behaviour, not a
+ * side effect: it is how configuration decorators behave elsewhere (TypeORM's `@Column`, JsonApiDotNetCore's `[Attr]`),
+ * and it keeps the reasoning local — what a subclass declares is what that subclass means, without chasing ancestors.
+ * It is safe because it can only ever loosen the _declaration_: ORM auto-detection is applied in a separate pass by
+ * `resolveJsonApiFieldAccess` and is therefore never lost, so a redeclaration can never contradict TypeORM. A subclass
+ * that wants the parent's restriction too states both members explicitly — `{ hidden: true, readOnly: true }` — which
+ * reads completely at the point of declaration.
+ */
+export const JsonApiResourceField = (options: IJsonApiResourceFieldOptions): PropertyDecorator => {
+  return (target, propertyKey) => {
+    Reflect.defineMetadata(JSON_API_RESOURCE_FIELD_METADATA, options, target.constructor, propertyKey);
+  };
+};
+
+/**
+ * Reads back the raw `@JsonApiResourceField` declaration for a property, or `undefined` when the property carries none.
+ * Inherited declarations are found through the class' prototype chain.
+ *
+ * This is the declaration, not the resolved access: prefer `resolveJsonApiFieldAccess` (`#/utils/`) unless you
+ * specifically need to know whether something was declared at all.
+ */
+export const getJsonApiResourceFieldOptions = (
+  resourceClass: ResourceClass,
+  property: string
+): IJsonApiResourceFieldOptions | undefined => {
+  return Reflect.getMetadata(JSON_API_RESOURCE_FIELD_METADATA, resourceClass, property) as
+    | IJsonApiResourceFieldOptions
+    | undefined;
+};

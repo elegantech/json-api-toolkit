@@ -13,6 +13,8 @@ export * from './class-validator-decorators.js';
 
 export * from './json-api-errors-mapper.js';
 
+export * from './json-api-field-access.js';
+
 export * from './json-api-resource-type.js';
 
 export * from './normalize-legacy-body.js';

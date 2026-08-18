@@ -6,16 +6,18 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Allow, getMetadataStorage, ValidationTypes } from 'class-validator';
 import { getMetadataArgsStorage } from 'typeorm';
 
-import type { ClassType } from '@elegantech/json-api-core';
+import type { ClassType, IJsonApiFieldAccess } from '@elegantech/json-api-core';
 
 import { JSON_API_EXTRA_MODELS_KEY } from '#/constants.js';
 import {
   findEntityColumnMetadata,
   getEntityColumnKeys,
   getEntityRelationsMetadata,
+  isTypeOrmEntityClass,
 } from '#/entity/entity-introspection.js';
 import { getRelationIdMirrorMap } from '#/entity/entity-metadata.js';
 import { Nested } from '#/utils/class-validator-decorators.js';
+import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 
 import {
   allowJsonApiMembers,
@@ -40,6 +42,7 @@ interface IOpenApiPropertyMetadata {
   required: boolean;
   type: () => unknown;
   readOnly?: boolean;
+  writeOnly?: boolean;
 }
 
 interface IOpenApiFactoryHost {
@@ -105,6 +108,21 @@ export interface IJsonApiResourceObjectDto {
  * Which document is being built — it decides the generated schema names.
  */
 type JsonApiWriteOperation = 'create' | 'update';
+
+/**
+ * The three documents a resource generates. Beyond the schema names, this is what selects each document's attributes:
+ * the served resource object carries what is readable, each write document what it accepts.
+ */
+type JsonApiDocumentKind = JsonApiWriteOperation | 'read';
+
+/**
+ * The permission each document consults on {@link IJsonApiFieldAccess} — the whole read/write split in one table.
+ */
+const DOCUMENT_ACCESS: Readonly<Record<JsonApiDocumentKind, keyof IJsonApiFieldAccess>> = {
+  create: 'creatable',
+  read: 'readable',
+  update: 'updatable',
+};
 
 const writeRegistries: Readonly<Record<JsonApiWriteOperation, Map<ClassType<object>, JsonApiWriteDto>>> = {
   create: new Map<ClassType<object>, JsonApiWriteDto>(),
@@ -199,13 +217,17 @@ export const getJsonApiResourceIdentifierDto = (entity: ClassType<object>): type
  * Builds the three nested schemas a document is made of. The `nameSeed` carries the operation (`ProfileUpdate…`), which
  * is what keeps the create and update variants of one entity from generating two different classes under the same name
  * — Swagger indexes schemas by class name, so a collision documents one operation with the other's body.
+ *
+ * `kind` is what makes the three documents genuinely differ in content rather than only in name: it selects which
+ * attributes each one declares (see {@link buildAttributesDto}).
  */
 const buildDocumentSchemas = (
   entity: ClassType<object>,
   options: IJsonApiDtoOptions,
-  nameSeed: string
+  nameSeed: string,
+  kind: JsonApiDocumentKind
 ): { DataDto: typeof JsonApiResourceIdentifierDto; extraModels: ClassType<unknown>[] } => {
-  const AttributesDto = buildAttributesDto(entity, options, nameSeed);
+  const AttributesDto = buildAttributesDto(entity, options, nameSeed, kind);
 
   const { RelationshipsDto, extraModels: relationshipModels } = options.relationshipsMap
     ? buildRelationshipsDtoFromMap(options.relationshipsMap, nameSeed)
@@ -226,7 +248,7 @@ const buildWriteDto = (
 ): JsonApiWriteDto => {
   const nameSeed = options.nameSeed ?? `${entity.name}${operation === 'create' ? 'Create' : 'Update'}`;
 
-  const { DataDto, extraModels } = buildDocumentSchemas(entity, options, nameSeed);
+  const { DataDto, extraModels } = buildDocumentSchemas(entity, options, nameSeed, operation);
 
   class WriteDto {
     @Nested(DataDto as unknown as ClassType<Record<string, unknown>>, { required: true })
@@ -247,7 +269,7 @@ const buildWriteDto = (
 };
 
 const buildResourceObjectDto = (entity: ClassType<object>): IJsonApiResourceObjectDto => {
-  const { DataDto, extraModels } = buildDocumentSchemas(entity, {}, entity.name);
+  const { DataDto, extraModels } = buildDocumentSchemas(entity, {}, entity.name, 'read');
 
   return { DataDto, ExtraModels: extraModels };
 };
@@ -273,7 +295,8 @@ const isDefinedCondition = (_object: unknown, value: unknown): boolean => value 
  * existing one, because that clone is shallow and the array instance is still shared with the entity.
  *
  * Only real columns are affected: a computed attribute has no constraint to violate, and a `nullable` column accepts
- * `null` legitimately.
+ * `null` legitimately — and only the **write** documents, since it narrows a validation condition and nothing validates
+ * a response.
  */
 const rejectNullOnNonNullableColumns = (
   entity: ClassType<object>,
@@ -303,10 +326,53 @@ const rejectNullOnNonNullableColumns = (
 // AttributesDto
 // ---------------------------------------------------------------------------
 
+/**
+ * The effective access of one **attribute**: what `resolveJsonApiFieldAccess` resolves, narrowed by the single rule
+ * that only makes sense once the candidate list is known to hold attributes and nothing else — an attribute with no
+ * column behind it has nothing to write to, so it is served but never accepted.
+ *
+ * The resolver deliberately leaves that case alone: it is handed a bare property name, and on an entity a property
+ * without column metadata is just as likely to be a _relation_, which is perfectly writable through the relationships
+ * object. Applying the rule there would make every relation non-writable.
+ *
+ * `isEntity` guards it for the same reason in the other direction: on a plain (non-entity) resource class no property
+ * has a column at all, the decorator is the only source of access, and the rule would empty every write document.
+ */
+const resolveAttributeAccess = (
+  entity: ClassType<object>,
+  attribute: string,
+  isEntity: boolean
+): IJsonApiFieldAccess => {
+  const access = resolveJsonApiFieldAccess(entity, attribute);
+
+  if (isEntity && findEntityColumnMetadata(entity, attribute) === undefined) {
+    return { ...access, creatable: false, updatable: false };
+  }
+
+  return access;
+};
+
+/**
+ * OpenAPI's access flags, **derived** from the resolved access rather than declared: on the served resource object an
+ * attribute no write document accepts is `readOnly`, and on a write document an attribute that is never served is
+ * `writeOnly`. Neither is ever written by a consumer — `@JsonApiResourceField` only ever states restrictions.
+ */
+const documentedAccessFlags = (
+  kind: JsonApiDocumentKind,
+  access: IJsonApiFieldAccess
+): { readOnly?: boolean; writeOnly?: boolean } => {
+  if (kind === 'read') {
+    return access.creatable || access.updatable ? {} : { readOnly: true };
+  }
+
+  return access.readable ? {} : { writeOnly: true };
+};
+
 const buildAttributesDto = (
   entity: ClassType<object>,
   options: IJsonApiDtoOptions,
-  nameSeed: string
+  nameSeed: string,
+  kind: JsonApiDocumentKind
 ): ClassType<Record<string, unknown>> => {
   const metadata = entityResourceMetadata(entity);
 
@@ -335,9 +401,20 @@ const buildAttributesDto = (
 
   const candidates = [...new Set([...columns, ...validationKeys])];
 
-  const attributes = candidates
-    .filter((column) => (explicit ? explicit.has(column) : true))
-    .filter((column) => !excluded.has(column));
+  const isEntity = isTypeOrmEntityClass(entity);
+
+  // The whole point of building one AttributesDto per document: a candidate that
+  // survives the whitelists is still only declared where its access allows it —
+  // readable on the served resource object, creatable on `POST`, updatable on
+  // `PATCH`. An attribute the document does not declare is refused by the pipe
+  // (`forbidNonWhitelisted`), so this is the read/write split becoming a 422.
+  const declared = candidates
+    .filter((candidate) => (explicit ? explicit.has(candidate) : true))
+    .filter((candidate) => !excluded.has(candidate))
+    .map((candidate): [string, IJsonApiFieldAccess] => [candidate, resolveAttributeAccess(entity, candidate, isEntity)])
+    .filter(([, access]) => access[DOCUMENT_ACCESS[kind]]);
+
+  const attributes = declared.map(([attribute]) => attribute);
 
   if (attributes.length === 0) {
     class EmptyAttributesDto {}
@@ -358,11 +435,13 @@ const buildAttributesDto = (
     attributes as unknown as readonly never[]
   );
 
-  rejectNullOnNonNullableColumns(entity, PickedDto, attributes);
+  if (kind !== 'read') {
+    rejectNullOnNonNullableColumns(entity, PickedDto, attributes);
+  }
 
   const attributesMetadata: Record<string, IOpenApiPropertyMetadata> = {};
 
-  for (const attribute of attributes) {
+  for (const [attribute, access] of declared) {
     const columnArgs = findEntityColumnMetadata(entity, attribute);
 
     const designType = resolveDesignType(entity.prototype as object, attribute);
@@ -373,10 +452,7 @@ const buildAttributesDto = (
       designType
     );
 
-    // ORM-managed columns (timestamps and `@VersionColumn`) AND computed
-    // attributes (validated non-column properties, populated at read time —
-    // they have no column to write to) are read-only.
-    const isReadOnly = isOrmManagedColumnMode(columnArgs?.mode) || columnArgs === undefined;
+    const accessFlags = documentedAccessFlags(kind, access);
 
     Allow()(PickedDto.prototype as object, attribute);
 
@@ -384,13 +460,13 @@ const buildAttributesDto = (
       required: false,
       type: (): unknown => swaggerType,
       ...(format ? { format } : {}),
-      ...(isReadOnly ? { readOnly: true } : {}),
+      ...accessFlags,
     })(PickedDto.prototype as object, attribute);
 
     attributesMetadata[attribute] = {
       required: false,
       type: (): unknown => swaggerType,
-      ...(isReadOnly ? { readOnly: true } : {}),
+      ...accessFlags,
     };
   }
 
@@ -641,17 +717,12 @@ const isColumnType = (columnType: unknown, candidates: readonly string[]): boole
 };
 
 /**
- * The ORM-managed timestamp columns — they carry a date-time value regardless of the declared column type.
+ * The ORM-managed timestamp columns — they carry a date-time value regardless of the declared column type. Purely a
+ * _typing_ question, which is why it stays here: whether such a column is writable is a different one, answered once
+ * for the whole package by `resolveJsonApiFieldAccess` (`#/utils/`).
  */
 const isManagedDateColumnMode = (mode?: string): boolean =>
   mode === 'createDate' || mode === 'updateDate' || mode === 'deleteDate';
-
-/**
- * Every column whose value TypeORM itself maintains: the managed timestamps plus `@VersionColumn` (an integer the ORM
- * increments on each save). None of them is writable by a client, so they document as `readOnly` — but only the
- * timestamps are date-times, hence the separate predicate above.
- */
-const isOrmManagedColumnMode = (mode?: string): boolean => isManagedDateColumnMode(mode) || mode === 'version';
 
 const resolveSwaggerTypeInfo = (mode?: string, columnType?: unknown, designType?: unknown): ISwaggerTypeInfo => {
   if (isManagedDateColumnMode(mode)) {
