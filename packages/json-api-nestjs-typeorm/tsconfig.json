@@ -1,0 +1,10 @@
+{
+  "extends": "@shared/tsconfigs/nest-library.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "#/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "vitest.config.ts"]
+}

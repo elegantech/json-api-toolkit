@@ -1,0 +1,31 @@
+/**
+ * Supported `filter[...]` operators.
+ *
+ * This is the Elegant toolkit **filter dialect** — the JSON:API specification deliberately leaves filtering strategies
+ * up to implementations ({@link https://jsonapi.org/format/1.1/#fetching-filtering}). Server layers map these operators
+ * to ORM query operators; clients and test helpers use them to build query strings.
+ *
+ * The `$valueInAnyKey*` and `$array*` operators are Postgres-specific on the server side (jsonb / array columns).
+ */
+export const FILTER_OPERATORS = [
+  '$eq',
+  '$ne',
+  '$gt',
+  '$gte',
+  '$lt',
+  '$lte',
+  '$like',
+  '$ilike',
+  '$valueInAnyKeyEq',
+  '$valueInAnyKeyLike',
+  '$valueInAnyKeyIlike',
+  '$arrayContains',
+  '$arrayOverlap',
+  '$in',
+  '$between',
+  '$isnull',
+] as const;
+
+export type FilterOp = (typeof FILTER_OPERATORS)[number];
+
+export const ALLOWED_OPERATORS = new Set<FilterOp>(FILTER_OPERATORS);

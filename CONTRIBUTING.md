@@ -2,11 +2,11 @@
 
 ## Prerequisites
 
-- **[Nub](https://nubjs.com/)** (required) — the contributor toolchain for this repo. One binary that augments Node: provisions the right Node version (`nub node install`, reads `.nvmrc`), installs dependencies (`nub install`, against `pnpm-lock.yaml`), runs scripts (`nub run <script>`) and executes bins (`nubx <bin>`). Everything internal — git hooks, script chains, CI (`nubjs/setup-nub`) — runs through nub. Install: `curl -fsSL https://nubjs.com/install.sh | bash`.
+- **[Nub](https://nubjs.com/)** (required) — the contributor toolchain for this repo. One binary that augments Node: provisions the right Node version (`nub node install`, reads `.nvmrc`), installs dependencies (`nub install`, against `nub.lock`), runs scripts (`nub run <script>`) and executes bins (`nubx <bin>`). Everything internal — git hooks, script chains, CI (`nubjs/setup-nub`) — runs through nub. Install: `curl -fsSL https://nubjs.com/install.sh | bash`.
 - **Node.js `>= 26`** — pinned in `.nvmrc`; `nub node install` provisions it automatically. This is a **development** requirement only: published packages will declare their own Node support range (see below).
 - **[portless](https://www.npmjs.com/package/portless)** — named `https://*.localhost` URLs for dev servers. A pinned devDependency, installed with the repo deps: nothing to set up globally.
 
-The dependency graph is pnpm-shaped (`pnpm-lock.yaml`, workspace catalogs, `pnpm-workspace.yaml`) and nub speaks it natively. Running `pnpm install` directly also works (a `preinstall` guard blocks npm/yarn), but scripts and hooks still chain through nub — contribute with nub. (This only applies to working on this repo: to simply **use** the published packages in your own project, any package manager works — npm, pnpm, yarn, bun.)
+The project declares nub as its package manager (`devEngines.packageManager`), so the workspace globs and the dependency catalogs live in the root `package.json` under `workspaces`, and the lockfile is `nub.lock` — still pnpm's v9 format, just under nub's name. Running pnpm directly here is refused by design (`ERR_PNPM_OTHER_PM_EXPECTED`); `nub pm use pnpm` reverses the switch completely if it ever needs to. (This only applies to working on this repo: to simply **use** the published packages in your own project, any package manager works — npm, pnpm, yarn, bun.)
 
 ## Getting started
 
@@ -18,11 +18,12 @@ nub install
 
 ## Repository layout
 
-| Path                 | Purpose                                                        |
-| -------------------- | -------------------------------------------------------------- |
-| `apps/*`             | Runnable applications (dev servers, demos, playgrounds)        |
-| `packages/*`         | Libraries (eventually published under the `@elegantech` scope) |
-| `packages/tsconfigs` | Shared TypeScript configs (`base.json`, `library.json`)        |
+| Path                         | Purpose                                                        |
+| ---------------------------- | -------------------------------------------------------------- |
+| `apps/*`                     | Runnable applications (dev servers, demos, playgrounds)        |
+| `packages/*`                 | Libraries (eventually published under the `@elegantech` scope) |
+| `packages/@shared/*`         | Private internal packages — never published                    |
+| `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                     |
 
 ## Everyday scripts
 
@@ -58,23 +59,33 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 
 ## TypeScript
 
-- **TypeScript 7** (native compiler) is the workspace default, via the pnpm catalog: use `"typescript": "catalog:"` in packages.
+- **TypeScript 7** (native compiler) is the workspace default, via the workspace catalog: use `"typescript": "catalog:"` in packages.
 - The **root** uses TypeScript 6 (`catalog:ts6`) only because `typescript-eslint` still needs the classic JS API; this goes away once it supports the TS 7 native API (expected around TS 7.1).
-- New packages extend the shared configs from `@elegantech/tsconfigs` (add it as a `workspace:*` devDependency):
+- New packages extend the shared configs from `@shared/tsconfigs` (add it as a `workspace:*` devDependency). Packages that need legacy decorator metadata (NestJS/TypeORM) extend `nest-library.json` instead of `library.json`.
+- Packages use a **two-tsconfig pattern** because test specs live co-located in `src/`: `tsconfig.json` covers the whole program (editor, `lint:types`, oxlint's type-aware rules), while `tsconfig.build.json` emits to `dist` excluding specs:
 
 ```jsonc
-// packages/<name>/tsconfig.json
+// packages/<name>/tsconfig.json — no emit concerns; includes specs and configs
 {
-  "extends": "@elegantech/tsconfigs/library.json",
+  "extends": "@shared/tsconfigs/library.json",
+  "include": ["src", "vitest.config.ts"],
+}
+```
+
+```jsonc
+// packages/<name>/tsconfig.build.json — what `build` runs (tsc -p tsconfig.build.json)
+{
+  "extends": "./tsconfig.json",
   "compilerOptions": { "outDir": "dist", "rootDir": "src" },
   "include": ["src"],
+  "exclude": ["src/**/*.spec.ts"],
 }
 ```
 
 ## Adding a package
 
 1. Create `packages/<name>/package.json` with `"name": "@elegantech/<name>"`, `"type": "module"`, and the standard scripts (`build`, `test`, `lint:types` at minimum) so [Turborepo](https://turborepo.dev/) picks them up.
-2. Deps shared by more than one workspace package belong in the `catalog:` section of `pnpm-workspace.yaml`; single-consumer deps are pinned in the package itself.
+2. Deps shared by more than one workspace package belong in `workspaces.catalog` in the root `package.json`; single-consumer deps are pinned in the package itself.
 3. Task logic lives in packages; the root `package.json` only delegates via `turbo run <task>`.
 
 ## Dev servers (portless)
@@ -97,10 +108,15 @@ Apps wire portless through their own `package.json`:
 
 This repo follows [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook). Write commits — and everything else in this repo — **in English**.
 
+Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+
+Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
+
 ```
-feat(serializer): support sparse fieldsets
-fix: handle null relationships in included resources
-docs: document pagination helpers
+feat(core): support sparse fieldset types
+fix(nestjs-typeorm): handle null relationships in included resources
+docs(testing): document pagination matchers
+chore: initialize monorepo tooling
 ```
 
 The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → eslint → oxfmt/prettier over staged files) and `commit-msg` runs commitlint.

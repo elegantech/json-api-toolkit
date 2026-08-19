@@ -1,5 +1,5 @@
 {
-  "name": "@elegantech/tsconfigs",
+  "name": "@shared/tsconfigs",
   "version": "0.0.0",
   "private": true,
   "files": [

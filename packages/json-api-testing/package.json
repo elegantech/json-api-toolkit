@@ -1,0 +1,65 @@
+{
+  "name": "@elegantech/json-api-testing",
+  "version": "0.0.0",
+  "description": "Testing utilities for JSON:API services: spec validators, throwing assertions, Vitest/Jest matchers, a typed query-string builder and a supertest agent for the Elegant toolkit filter dialect.",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/vitest/index.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest/index.d.ts",
+      "default": "./dist/vitest/index.js"
+    },
+    "./toolkit": {
+      "types": "./dist/toolkit/index.d.ts",
+      "default": "./dist/toolkit/index.js"
+    },
+    "./supertest": {
+      "types": "./dist/toolkit/agent.d.ts",
+      "default": "./dist/toolkit/agent.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint:types": "tsc --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@elegantech/json-api-core": "workspace:^"
+  },
+  "devDependencies": {
+    "@shared/tsconfigs": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/qs": "^6.14.0",
+    "@types/supertest": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "qs": "^6.14.0",
+    "supertest": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "supertest": "^7.0.0",
+    "vitest": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "supertest": {
+      "optional": true
+    },
+    "vitest": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

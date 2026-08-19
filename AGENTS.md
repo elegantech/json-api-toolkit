@@ -14,7 +14,7 @@ Guidance for AI agents working in the Elegant JSON:API Toolkit monorepo (package
 - **Conventional Commits**, enforced by `commitlint` on the `commit-msg` hook.
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly.
 - **Never silence a linter to make an error go away.** Do not disable, downgrade or `// eslint-disable` a rule (TypeScript, ESLint, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, stop and ask first: explain the conflict and the options.
-- **Keep the catalog lean.** `pnpm-workspace.yaml` catalogs hold ONLY dependencies shared by 2+ workspace packages; single-consumer dependencies are pinned in their own `package.json`. When installing or bumping, move dependencies into/out of the catalog accordingly.
+- **Keep the catalog lean.** The `workspaces.catalog` block in the root `package.json` holds ONLY dependencies shared by 2+ workspace packages; single-consumer dependencies are pinned in their own `package.json`. When installing or bumping, move dependencies into/out of the catalog accordingly.
 - **Keep private references out of the shipped code.** Do not put references to private files/projects/references not publicly available.
 - **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
 
@@ -33,7 +33,7 @@ Apps are served through [portless](https://www.npmjs.com/package/portless) (a pi
 | Need to…                         | Look at                                               |
 | -------------------------------- | ----------------------------------------------------- |
 | Add a package                    | CONTRIBUTING.md → "Adding a package"                  |
-| Change shared TS config          | `packages/tsconfigs/` (TS 7 via `catalog:`)           |
+| Change shared TS config          | `packages/@shared/tsconfigs/` (TS 7 via `catalog:`)   |
 | Understand lint/format scopes    | `prettier.config.ts`, `oxfmt.config.ts`, CONTRIBUTING |
 | Change task pipelines / caching  | `turbo.json` (package tasks over root tasks)          |
 | Change git hooks / staged checks | `.husky/`, `lint-staged.config.mjs`                   |

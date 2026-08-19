@@ -364,5 +364,13 @@ export default defineConfig({
         'no-restricted-imports': 'off',
       },
     },
+    {
+      // The Vitest integration entry of the testing package exists to register matchers via `expect.extend`:
+      // there `vitest` is a declared (optional) peer dependency of the shipped code, not a test-only dep leaking in.
+      files: ['packages/json-api-testing/src/vitest/**'],
+      rules: {
+        'no-restricted-imports': 'off',
+      },
+    },
   ],
 });
