@@ -596,10 +596,11 @@ export function buildOrder<TEntity extends object>(
 
 /**
  * Converts `?include=author,comments.author` to a TypeORM `relations` tree. Every path must be a relation of the
- * resource (or a nested relation reached by dot-notation); unknown paths are rejected with a 400, per the JSON:API spec
- * for unsupported `include`.
+ * resource (or a nested relation reached by dot-notation) that the resource actually serves — a relation resolving to
+ * `readable: false` is refused like an unknown one. Both are rejected with a 400, per the JSON:API spec for unsupported
+ * `include`.
  *
- * @throws JsonApiHttpException 400 listing every unknown relation path.
+ * @throws JsonApiHttpException 400 listing every unknown or refused relation path.
  */
 export function buildRelations<TEntity extends object>(
   entityClass: ClassType<TEntity>,
@@ -638,6 +639,16 @@ export function buildRelations<TEntity extends object>(
       const target = getRelationTargetMap(currentEntity).get(part);
 
       if (!target) {
+        valid = false;
+
+        break;
+      }
+
+      // Per segment, like the filter/sort walk: `include=author.credentials` must not
+      // reach a relation the resource declines to serve just because `author` does. A
+      // refused segment is reported as an invalid path — the same answer an unknown one
+      // gets, so the error discloses nothing about which of the two it was.
+      if (!resolveJsonApiFieldAccess(currentEntity, part).readable) {
         valid = false;
 
         break;

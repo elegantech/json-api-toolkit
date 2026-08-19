@@ -46,13 +46,24 @@ The three documents differ in **content**, not only in name: `buildAttributesDto
 
 ## Field access model (`@JsonApiResourceField`)
 
-Where a resource states, once, what may be read, what may be written and what may be queried. `IJsonApiResourceFieldOptions` / `IJsonApiFieldAccess` (core, `src/resource/`) are the declaration and the resolved shape; `@JsonApiResourceField` (`src/decorators/`) attaches the declaration; `resolveJsonApiFieldAccess` (`src/utils/`) combines it with what TypeORM already knows — this is where the ORM introspection of `src/entity/` meets the Nest-side decorator metadata. Four surfaces consume the result: `buildAttributesDto` (`src/dto/json-api-dto-factory.ts`) turns it into three different documents, `JsonApiInterceptor` (`src/interceptors/`) drops unreadable attributes from every serialized resource, `buildJsonApiQueryParamsDecorators` (`src/decorators/json-api-query-params.helper.ts`) builds one enum per axis, and `buildWhere` / `buildOrder` (`src/query/`) refuse what the enums do not offer.
+Where a resource states, once, what may be read, what may be written and what may be queried. `IJsonApiResourceFieldOptions` / `IJsonApiFieldAccess` (core, `src/resource/`) are the declaration and the resolved shape; `@JsonApiResourceField` (`src/decorators/`) attaches the declaration; `resolveJsonApiFieldAccess` (`src/utils/`) combines it with what TypeORM already knows — this is where the ORM introspection of `src/entity/` meets the Nest-side decorator metadata. Four surfaces consume the result: `buildAttributesDto` / `buildRelationshipsDto` (`src/dto/json-api-dto-factory.ts`) turn it into three different documents, `JsonApiInterceptor` (`src/interceptors/`) drops unreadable fields from every serialized resource, `buildJsonApiQueryParamsDecorators` (`src/decorators/json-api-query-params.helper.ts`) builds one enum per axis, and `buildWhere` / `buildOrder` / `buildRelations` (`src/query/`) refuse what the enums do not offer.
+
+**Attributes and relationships alike.** A relation is a field of the resource, so it resolves through the same three axes and the same decorator — no second vocabulary, no relationship-specific option. What each axis means on a relation:
+
+- `readable` governs the entire read surface at once: the linkage under `relationships`, the related resource objects in `included`, and whether `?include` accepts the relation at all. The refusal is enforced **per segment** of a dotted path, so `include=author.credentials` cannot reach through `author` into what the target resource declines to serve — and a refused segment is reported exactly like an unknown one, which is what keeps the error from disclosing that the relation exists. The interceptor checks the same permission independently, by property name rather than by value: `?include` is not the only way a relation gets loaded (an eager relation, or a service running its own query), and without that check a hidden relation would ship its full resource object in `included`.
+- `creatable` / `updatable` govern whether the write document declares the relation, which is what makes `readOnly: 'onUpdate'` mean "pointed once at creation, immutable afterwards" for a relation too. Enforcement is the same 422 as for attributes, and real rather than documentary: `Nested` attaches `IsObject` + `ValidateNested` + `Type` alongside `@ApiProperty`, so an undeclared relationship member meets `forbidNonWhitelisted`. The pointer follows what was actually unexpected — `/data/relationships/<name>` while the document still declares other relations, and `/data/relationships` once it declares none, since `buildDataDto` then omits the member entirely (the pre-existing empty-DTO path, which selecting relations per document is what makes reachable).
+
+  This is the class-DTO branch of `JsonApiValidationPipe`, which is what the generated documents are. A route that supplies its own **Standard Schema** takes the other branch and never reaches them, so field access constrains nothing there — the schema is the whole contract, by design. The read axes are unaffected either way: serialization and the query surface never consult a body schema.
+
+- `filterable` / `sortable` were already enforced per segment by the query walk; nothing changed there.
+
+`buildRelationshipsDtoFromMap` is the one path with no access check, deliberately: it is handed an explicit map of relationship targets and no owning entity to resolve access against, so the map itself is the declaration.
 
 **Declaration.** One property decorator drives every surface, so nothing is repeated across OpenAPI / validation / serialization:
 
 ```ts
 interface IJsonApiResourceFieldOptions {
-  /** Omitted from serialized responses. Still writable unless `readOnly` says otherwise. */
+  /** Omitted from serialized responses (on a relation: no linkage, no `included`, not includable). */
   hidden?: true;
   /** `true` = never writable · `'onUpdate'` = settable on create, immutable afterwards. */
   readOnly?: true | 'onUpdate';

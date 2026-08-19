@@ -91,15 +91,16 @@ const isJsonApiDocument = (value: unknown): value is JsonApiResponse => {
 /**
  * `readable` memo, per resource class and property name.
  *
- * Serialization is the hot path — this runs for every resource object of every response — while `readable` depends only
- * on metadata fixed at class-decoration time. Resolving it is not free (`resolveJsonApiFieldAccess` scans TypeORM's
- * metadata-args storage and reads `Reflect` metadata), so it is resolved once per class + property and reused. Keyed by
- * class rather than pre-computed as a set of hidden keys, because the serialized attribute keys are the exact
- * candidates and enumerating a class' declared fields up front is not possible for a plain, non-entity resource.
+ * Property, not attribute: relationships consult the same permission, so one memo serves both. Serialization is the hot
+ * path — this runs for every resource object of every response — while `readable` depends only on metadata fixed at
+ * class-decoration time. Resolving it is not free (`resolveJsonApiFieldAccess` scans TypeORM's metadata-args storage
+ * and reads `Reflect` metadata), so it is resolved once per class + property and reused. Keyed by class rather than
+ * pre-computed as a set of hidden keys, because the serialized attribute keys are the exact candidates and enumerating
+ * a class' declared fields up front is not possible for a plain, non-entity resource.
  *
  * A `WeakMap` so a class that becomes garbage (runtime-generated resources, per-test classes) takes its memo with it.
  */
-const readableAttributeMemo = new WeakMap<ResourceClass, Map<string, boolean>>();
+const readablePropertyMemo = new WeakMap<ResourceClass, Map<string, boolean>>();
 
 const incompatibleResponseError = new HttpException(
   {
@@ -255,15 +256,16 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
-   * A memoized `readable` predicate for one resource class — see {@link readableAttributeMemo}.
+   * A memoized `readable` predicate for one resource class — see {@link readablePropertyMemo}. Answers for attributes
+   * and relation properties alike; both are fields of the resource and both consult `readable`.
    */
-  private readableAttributeCache(resourceClass: ResourceClass): (property: string) => boolean {
-    const cached = readableAttributeMemo.get(resourceClass);
+  private readablePropertyCache(resourceClass: ResourceClass): (property: string) => boolean {
+    const cached = readablePropertyMemo.get(resourceClass);
 
     const memo = cached ?? new Map<string, boolean>();
 
     if (!cached) {
-      readableAttributeMemo.set(resourceClass, memo);
+      readablePropertyMemo.set(resourceClass, memo);
     }
 
     return (property: string): boolean => {
@@ -374,7 +376,7 @@ export class JsonApiInterceptor implements NestInterceptor {
     // That is the per-property `@JsonApiResourceField({ hidden: true })` and the
     // resource-level `fieldsExclude` at once — the resolver folds the latter into
     // `readable`, so both forms go through one check.
-    const isReadable = this.readableAttributeCache(resource.constructor as ResourceClass);
+    const isReadable = this.readablePropertyCache(resource.constructor as ResourceClass);
 
     for (const key of Object.keys(attributes)) {
       if (!isReadable(key)) {
@@ -415,7 +417,16 @@ export class JsonApiInterceptor implements NestInterceptor {
   ): IJsonApiResourceData[] {
     const included: IJsonApiResourceData[] = [];
 
-    for (const value of Object.values(resource)) {
+    const isReadable = this.readablePropertyCache(resource.constructor as ResourceClass);
+
+    // By property, not by value: an unreadable relation contributes nothing to the
+    // compound document either. Without this an eagerly loaded hidden relation would
+    // ship its full resource object in `included` while publishing no linkage at all.
+    for (const [property, value] of Object.entries(resource)) {
+      if (!isReadable(property)) {
+        continue;
+      }
+
       const relatedList = Array.isArray(value) ? value : [value];
 
       for (const related of relatedList) {
@@ -535,7 +546,17 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const relationships: IJsonApiRelationships = {};
 
+    const isReadable = this.readablePropertyCache(resource.constructor as ResourceClass);
+
     for (const { propertyName, relationType } of getEntityRelationsMetadata(entityClass)) {
+      // A relation declared unreadable publishes no linkage, exactly as an unreadable
+      // attribute serializes no value. The query layer refuses to `?include` it, so it
+      // is normally not even loaded; this is what holds when something else loads it
+      // anyway — an eager relation, or a service running its own query.
+      if (!isReadable(propertyName)) {
+        continue;
+      }
+
       const target = targets.get(propertyName);
 
       if (!target) {

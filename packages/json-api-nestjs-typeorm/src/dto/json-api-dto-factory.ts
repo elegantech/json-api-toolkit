@@ -231,7 +231,7 @@ const buildDocumentSchemas = (
 
   const { RelationshipsDto, extraModels: relationshipModels } = options.relationshipsMap
     ? buildRelationshipsDtoFromMap(options.relationshipsMap, nameSeed)
-    : buildRelationshipsDto(entity, options, nameSeed);
+    : buildRelationshipsDto(entity, options, nameSeed, kind);
 
   const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed);
 
@@ -482,10 +482,18 @@ const buildAttributesDto = (
 // RelationshipsDto
 // ---------------------------------------------------------------------------
 
+/**
+ * The relationships half of one document. Like {@link buildAttributesDto} it consults `kind`: a relation is declared
+ * only where its access allows it — readable on the served resource object, creatable on `POST`, updatable on `PATCH`.
+ *
+ * `buildRelationshipsDtoFromMap` has no equivalent check on purpose: it is handed an explicit map of relationship
+ * targets with no owning entity to resolve access against, so the map itself is the declaration.
+ */
 const buildRelationshipsDto = (
   entity: ClassType<object>,
   options: IJsonApiDtoOptions,
-  nameSeed: string
+  nameSeed: string,
+  kind: JsonApiDocumentKind
 ): { RelationshipsDto: ClassType<Record<string, unknown>>; extraModels: ClassType<unknown>[] } => {
   class RelationshipsDto {}
 
@@ -506,6 +514,10 @@ const buildRelationshipsDto = (
     }
 
     if (excluded.has(relation.propertyName)) {
+      continue;
+    }
+
+    if (!resolveJsonApiFieldAccess(entity, relation.propertyName)[DOCUMENT_ACCESS[kind]]) {
       continue;
     }
 

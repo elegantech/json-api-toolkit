@@ -105,6 +105,16 @@ class Account {
   // nothing a write document could write it to.
   @IsString()
   displayName?: string;
+
+  // The same three axes on relations: pointed once at creation, then immutable.
+  @ManyToOne(() => Gizmo, { nullable: true })
+  @JsonApiResourceField({ readOnly: 'onUpdate' })
+  origin?: Relation<Gizmo> | null;
+
+  // Served, never written through the API.
+  @ManyToOne(() => Gizmo, { nullable: true })
+  @JsonApiResourceField({ readOnly: true })
+  auditor?: Relation<Gizmo> | null;
 }
 
 // The resource-level equivalent of `hidden`, which until now reached the
@@ -192,6 +202,33 @@ describe('the resource object — `@RelationId` FK mirrors are not attributes', 
     expect(keys).toContain('gizmo');
 
     expect(keys).not.toContain('gizmoId');
+  });
+});
+
+describe('field access on relationships', () => {
+  it('declares a relation only in the documents its access allows', () => {
+    clearJsonApiDtoCache(Account);
+
+    const relationshipsOf = (dto: ClassType<unknown>): string[] => openApiKeys(documentSchema(dto, 'RelationshipsDto'));
+
+    // `readOnly: 'onUpdate'` — settable when the resource is created...
+    expect(relationshipsOf(getJsonApiCreateDto(Account))).toContain('origin');
+
+    // ...and immutable afterwards.
+    expect(relationshipsOf(getJsonApiUpdateDto(Account))).not.toContain('origin');
+
+    // `readOnly: true` — accepted by no write document at all.
+    expect(relationshipsOf(getJsonApiCreateDto(Account))).not.toContain('auditor');
+
+    expect(relationshipsOf(getJsonApiUpdateDto(Account))).not.toContain('auditor');
+  });
+
+  it('keeps both on the served resource object, which only reads', () => {
+    clearJsonApiDtoCache(Account);
+
+    const keys = openApiKeys(schemaOf(getJsonApiResourceObjectDto(Account).ExtraModels, 'RelationshipsDto'));
+
+    expect(keys).toEqual(expect.arrayContaining(['origin', 'auditor']));
   });
 });
 

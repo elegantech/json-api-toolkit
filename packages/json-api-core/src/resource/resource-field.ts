@@ -1,7 +1,8 @@
 /**
  * Per-field access declaration. Framework layers attach it to a resource property (in the NestJS + TypeORM package,
  * through the `@JsonApiResourceField` property decorator) and every derived surface — OpenAPI, validation,
- * serialization, query translation — reads this one declaration instead of repeating itself.
+ * serialization, query translation — reads this one declaration instead of repeating itself. Attributes and
+ * relationships alike: both are fields of the resource and both resolve through the same axes.
  *
  * Pure data, no imports: an implementation built on something other than class-validator and TypeORM reads exactly the
  * same thing.
@@ -24,6 +25,9 @@ export interface IJsonApiResourceFieldOptions {
   /**
    * Omitted from serialized responses. Still writable unless `readOnly` says otherwise, and still filterable and
    * sortable unless `filterable` / `sortable` say otherwise.
+   *
+   * On a relationship this covers the whole read surface of the relation: no linkage, nothing in the compound document,
+   * and the relation is refused as an `include` target.
    */
   hidden?: true;
 
@@ -58,17 +62,19 @@ export interface IJsonApiResourceFieldOptions {
  */
 export interface IJsonApiFieldAccess {
   /**
-   * Serialized in responses.
+   * Serialized in responses. On an attribute that is its value; on a relationship it is the linkage, the related
+   * resource objects in `included`, and whether `?include` accepts the relation at all — a relation nothing may read is
+   * refused there exactly like an unknown one.
    */
   readable: boolean;
 
   /**
-   * Accepted in a create document.
+   * Accepted in a create document — as an attribute, or as linkage in its `relationships` object.
    */
   creatable: boolean;
 
   /**
-   * Accepted in an update document.
+   * Accepted in an update document — as an attribute, or as linkage in its `relationships` object.
    */
   updatable: boolean;
 

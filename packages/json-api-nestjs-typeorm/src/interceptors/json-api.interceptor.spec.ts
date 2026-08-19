@@ -48,6 +48,12 @@ class InterceptorPost {
 
   @ManyToOne(() => InterceptorSecret)
   secret?: InterceptorSecret;
+
+  // A relation the resource declines to serve. The target IS a resource, so nothing
+  // but the declaration keeps it out of the response.
+  @ManyToOne(() => InterceptorAuthor)
+  @JsonApiResourceField({ hidden: true })
+  reviewer?: InterceptorAuthor;
 }
 
 @JsonApiResource({ resourceType: 'vaults', fieldsExclude: ['secretValue'] })
@@ -193,6 +199,23 @@ describe('JsonApiInterceptor', () => {
   const author = Object.assign(new InterceptorAuthor(), { id: 'a1', name: 'Jane' });
 
   const post = Object.assign(new InterceptorPost(), { id: 'p1', title: 'Hello', views: 7, author });
+
+  it('serves neither linkage nor included for an unreadable relation', async () => {
+    const reviewer = Object.assign(new InterceptorAuthor(), { id: 'a2', name: 'Reviewer' });
+
+    // Loaded onto the entity — as an eager relation or a service's own query would.
+    const reviewed = Object.assign(new InterceptorPost(), { id: 'p2', title: 'Reviewed', author, reviewer });
+
+    const result = (await run(reviewed, '/posts/p2', {})) as IJsonApiSingleResponse;
+
+    expect(result.data.relationships).toHaveProperty('author');
+
+    expect(result.data.relationships).not.toHaveProperty('reviewer');
+
+    // The whole related resource object would otherwise ship in the compound document,
+    // which is the leak the linkage check alone does not close.
+    expect(result.included?.map((entry) => entry.id)).toEqual(['a1']);
+  });
 
   it('wraps a single resource and populates included for loaded relations', async () => {
     const result = (await run(post, '/posts/p1', {})) as IJsonApiSingleResponse;
