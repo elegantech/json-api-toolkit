@@ -42,7 +42,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache
-          key: ${{ runner.os }}-lint-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.mjs', 'prettier.config.ts', 'oxlint.config.ts') }}
+          key: ${{ runner.os }}-lint-${{ hashFiles('nub.lock', 'eslint.config.mjs', 'prettier.config.ts', 'oxlint.config.ts') }}
           restore-keys: |
             ${{ runner.os }}-lint-
 

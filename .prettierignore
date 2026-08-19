@@ -7,5 +7,5 @@
 .husky/_/
 
 # Lockfile: machine-generated
-pnpm-lock.yaml
+nub.lock
 .idea/workspace.xml
