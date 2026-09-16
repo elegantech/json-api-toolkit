@@ -124,6 +124,22 @@ Two details worth knowing:
 
 Nothing in the schema branch reads `design:*` metadata, so it behaves the same whether the application compiles with `tsc` or SWC, and whether or not it enables the `@nestjs/swagger` CLI plugin.
 
+## Configuring the module
+
+`JsonApiModule` works imported as-is. `JsonApiModule.forRoot()` is the same module with options:
+
+```ts
+JsonApiModule.forRoot({
+  validation: { errorStatus: HttpStatus.BAD_REQUEST, transform: true },
+});
+```
+
+Both register exactly the same enhancers — the options travel through a token the module gives a default value and `forRoot` overrides, so there is no second global pipe, interceptor or filter either way.
+
+`validation` reaches the global validation pipe: `errorStatus` (the `status` member the error objects carry — the HTTP status of a validation failure is always 422), `transform`, and any `ValidationPipeOptions` on top.
+
+> Values read while classes are being decorated cannot be configured here — the page size baked into the generated OpenAPI parameters, for one. Decoration runs long before any module is instantiated, so such an option would appear to work and silently not.
+
 ## Error codes
 
 Any `HttpException` reaching the catch-all filter becomes a JSON:API error envelope. If it carries NestJS 12's `errorCode`, it lands on the `code` member — which is what JSON:API defines it for, "an application-specific error code, expressed as a string value":

@@ -30,6 +30,8 @@
 // --- Module wiring ---
 export { JsonApiModule } from './json-api.module.js';
 
+export { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from './json-api-module-options.js';
+
 // --- Constants used at request shape boundaries ---
 export { DEFAULT_PAGE_SIZE, JSON_API_MEDIA_TYPE } from './constants.js';
 

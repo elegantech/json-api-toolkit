@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 
 import { JsonApiAllExceptionsFilter } from '#/filters/json-api-all-exceptions.filter.js';
@@ -7,6 +7,7 @@ import { JsonApiEntityNotFoundExceptionFilter } from '#/filters/json-api-entity-
 import { JsonApiNotFoundExceptionFilter } from '#/filters/json-api-not-found-exception.filter.js';
 import { JsonApiUnprocessableEntityExceptionFilter } from '#/filters/json-api-unprocessable-entity-exception.filter.js';
 import { JsonApiInterceptor } from '#/interceptors/json-api.interceptor.js';
+import { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from '#/json-api-module-options.js';
 import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
 
 /**
@@ -18,11 +19,20 @@ import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
  * catch-all filter that converts everything else (plain `HttpException`s, unknown errors → 500) into the same
  * envelope.
  *
- * Apps consume the module by importing it once at the root.
+ * Apps consume the module by importing it once at the root — `JsonApiModule` as-is for the defaults, or
+ * `JsonApiModule.forRoot({ … })` to configure it. Both register exactly the same enhancers: the options travel through
+ * a token the decorator gives a default value and `forRoot` overrides, rather than through a second set of providers.
  */
 @Module({
   providers: [
-    { provide: APP_PIPE, useClass: JsonApiValidationPipe },
+    // The default, overridden by `forRoot`. Keeping it here is what makes the plain import work unchanged.
+    { provide: JSON_API_MODULE_OPTIONS, useValue: {} satisfies IJsonApiModuleOptions },
+    {
+      provide: APP_PIPE,
+      useFactory: (options: IJsonApiModuleOptions): JsonApiValidationPipe =>
+        new JsonApiValidationPipe(options.validation),
+      inject: [JSON_API_MODULE_OPTIONS],
+    },
     { provide: APP_INTERCEPTOR, useClass: JsonApiInterceptor },
     // Catch-all — registered FIRST: Nest consults global filters in reverse
     // registration order, so the last registered matching filter wins. Putting
@@ -40,4 +50,15 @@ import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
     { provide: APP_FILTER, useClass: JsonApiNotFoundExceptionFilter },
   ],
 })
-export class JsonApiModule {}
+export class JsonApiModule {
+  /**
+   * The configured form of the same module. Only the options provider differs — every enhancer comes from the `@Module`
+   * decorator either way, so there is no second global pipe, interceptor or filter to reason about.
+   */
+  static forRoot(options: IJsonApiModuleOptions = {}): DynamicModule {
+    return {
+      module: JsonApiModule,
+      providers: [{ provide: JSON_API_MODULE_OPTIONS, useValue: options }],
+    };
+  }
+}
