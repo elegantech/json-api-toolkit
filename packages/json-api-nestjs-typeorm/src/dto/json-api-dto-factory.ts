@@ -3,7 +3,7 @@ import type { RelationMetadataArgs } from 'typeorm/metadata-args/RelationMetadat
 
 import { PickType } from '@nestjs/mapped-types';
 import { ApiProperty } from '@nestjs/swagger';
-import { Allow, getMetadataStorage, ValidationTypes } from 'class-validator';
+import { Allow, getMetadataStorage, ValidateIf, ValidationTypes } from 'class-validator';
 import { getMetadataArgsStorage } from 'typeorm';
 
 import type { ClassType, IJsonApiFieldAccess } from '@elegantech/json-api-core';
@@ -281,6 +281,30 @@ const buildResourceObjectDto = (entity: ClassType<object>): IJsonApiResourceObje
 const isDefinedCondition = (_object: unknown, value: unknown): boolean => value !== undefined;
 
 /**
+ * Declares a nested member that may be omitted but never sent as `null` — `attributes`, `relationships`, and each
+ * relationship of the document.
+ *
+ * `Nested` with `required: false` would apply `@IsOptional()`, which skips `null` as well as `undefined`, so a member
+ * explicitly set to `null` validated clean and was then stripped by `whitelist` — accepted in silence instead of
+ * refused (the same trap {@link rejectNullOnNonNullableColumns} closes for columns). With `@ValidateIf(!== undefined)`
+ * omitting still skips validation, while `null` reaches `Nested`'s own `IsObject` and answers 422.
+ *
+ * `@ApiProperty` is applied here rather than left to `Nested`, because the schema must still document the member as
+ * optional: what changed is the meaning of sending it, not whether it has to be sent.
+ */
+const nestedOmittableNeverNull = (
+  TargetClass: ClassType<Record<string, unknown>>,
+  prototype: object,
+  propertyName: string
+): void => {
+  ValidateIf(isDefinedCondition)(prototype, propertyName);
+
+  Nested(TargetClass)(prototype, propertyName);
+
+  ApiProperty({ required: false, type: (): unknown => TargetClass })(prototype, propertyName);
+};
+
+/**
  * Hardens the optional attributes whose column is `NOT NULL`.
  *
  * [`@IsOptional()` skips **every** validator when the value is `null` **or**
@@ -543,12 +567,11 @@ const buildRelationshipsDto = (
 
     extraModels.push(relationshipDto);
 
-    Nested(relationshipDto as unknown as ClassType<Record<string, unknown>>, { required: false })(
+    nestedOmittableNeverNull(
+      relationshipDto as unknown as ClassType<Record<string, unknown>>,
       RelationshipsDto.prototype,
       relation.propertyName
     );
-
-    ApiProperty({ required: false, type: () => relationshipDto })(RelationshipsDto.prototype, relation.propertyName);
 
     relationshipMetadata[relation.propertyName] = {
       required: false,
@@ -581,12 +604,11 @@ const buildRelationshipsDtoFromMap = (
   for (const [relationKey, relationshipDto] of Object.entries(relationshipsMap)) {
     extraModels.push(relationshipDto);
 
-    Nested(relationshipDto as ClassType<Record<string, unknown>>, { required: false })(
+    nestedOmittableNeverNull(
+      relationshipDto as ClassType<Record<string, unknown>>,
       RelationshipsDto.prototype,
       relationKey
     );
-
-    ApiProperty({ required: false, type: () => relationshipDto })(RelationshipsDto.prototype, relationKey);
 
     relationshipMetadata[relationKey] = {
       required: false,
@@ -653,15 +675,11 @@ const buildDataDto = (
   // property; an `allOf: [{ $ref }]` without a `type` makes the schema-object
   // factory throw a (misleadingly named) "circular dependency" error.
   if (hasAttributes) {
-    Nested(AttributesDto, { required: false })(DataDto.prototype, 'attributes');
-
-    ApiProperty({ required: false, type: () => AttributesDto })(DataDto.prototype, 'attributes');
+    nestedOmittableNeverNull(AttributesDto, DataDto.prototype, 'attributes');
   }
 
   if (hasRelationships) {
-    Nested(RelationshipsDto, { required: false })(DataDto.prototype, 'relationships');
-
-    ApiProperty({ required: false, type: () => RelationshipsDto })(DataDto.prototype, 'relationships');
+    nestedOmittableNeverNull(RelationshipsDto, DataDto.prototype, 'relationships');
   }
 
   allowJsonApiMembers(DataDto.prototype, RESOURCE_OBJECT_MEMBERS);
