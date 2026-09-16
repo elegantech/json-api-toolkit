@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Column } from 'typeorm';
+import { Column, ManyToOne } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
 import { JsonApiResourceField } from './json-api-resource-field.decorator.js';
@@ -81,10 +81,24 @@ describe('JSON:API route decorators — query-param OpenAPI docs', () => {
 // One property per axis, to check that each query enum reflects its own — and only
 // its own. The three are independent: `hidden` is about the response, `filterable` /
 // `sortable` about the query surface.
+@JsonApiResource({ resourceType: 'vaults' })
+class Vault {
+  @Column('uuid')
+  id?: string;
+}
+
 @JsonApiResource({ resourceType: 'accounts' })
 class Account {
   @Column('uuid')
   id?: string;
+
+  @ManyToOne(() => Vault)
+  vault?: Vault;
+
+  // Not served, so never offered as something to include.
+  @ManyToOne(() => Vault)
+  @JsonApiResourceField({ hidden: true })
+  shadowVault?: Vault;
 
   @Column('varchar')
   email?: string;
@@ -149,6 +163,15 @@ describe('JSON:API route decorators — one access axis per query enum', () => {
     expect(sort).not.toContain('biography');
 
     expect(sort).not.toContain('-biography');
+  });
+
+  it('offers only readable relations as include paths', () => {
+    const includes = accountQueryEnum('include');
+
+    expect(includes).toContain('vault');
+
+    // The enum must match what the query layer accepts, or the document advertises a 400.
+    expect(includes).not.toContain('shadowVault');
   });
 
   it('documents only `filterable` columns as filter targets, hidden ones included', () => {

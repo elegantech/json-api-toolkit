@@ -92,6 +92,11 @@ class TestVault {
 
   @Column('varchar')
   name?: string;
+
+  // Unreadable one level down, to check that `include` is refused per segment.
+  @ManyToOne(() => TestProfile)
+  @JsonApiResourceField({ hidden: true })
+  profile?: TestProfile;
 }
 
 @JsonApiResource({ resourceType: 'accounts' })
@@ -117,6 +122,11 @@ class TestAccount {
   @ManyToOne(() => TestVault)
   @JsonApiResourceField({ filterable: false, sortable: false })
   vault?: TestVault;
+
+  // Closed to the read surface: not serialized, and not includable either.
+  @ManyToOne(() => TestProfile)
+  @JsonApiResourceField({ hidden: true })
+  profile?: TestProfile;
 }
 
 // The `{ errors: [...] }` body a JsonApiHttpException carries.
@@ -383,6 +393,37 @@ describe('buildRelations', () => {
       } catch (error) {
         expect(error instanceof HttpException && error.getStatus()).toBe(400);
       }
+    }
+  });
+
+  it('refuses an unreadable relation, indistinguishably from an unknown one', () => {
+    expect.assertions(3);
+
+    try {
+      buildRelations(TestAccount, 'profile');
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+
+      const [issue] = errorsOf(error);
+
+      // Same wording as an unknown path: which of the two it was is not disclosed.
+      expect(issue.detail).toContain('"profile" is not an includable relation path');
+
+      expect(issue.source).toEqual({ parameter: 'include' });
+    }
+  });
+
+  it('refuses a path reaching through a readable relation into an unreadable one', () => {
+    expect.assertions(2);
+
+    // The first segment is fine on its own...
+    expect(buildRelations(TestAccount, 'vault')).toEqual({ vault: true });
+
+    // ...but it is not a way to reach what `vaults` declines to serve.
+    try {
+      buildRelations(TestAccount, 'vault.profile');
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
     }
   });
 });

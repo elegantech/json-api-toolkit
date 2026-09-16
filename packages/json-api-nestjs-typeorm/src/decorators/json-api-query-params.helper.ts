@@ -35,6 +35,32 @@ const MAX_INCLUDE_DEPTH = 2;
  * loops back to an entity already in the chain — so a back-reference such as `sessions.user` (returning to the root
  * resource) is neither listed nor traversed.
  */
+/**
+ * Whether every segment of a (possibly dotted) include path resolves to a readable relation — the documentation-side
+ * mirror of the per-segment check `buildRelations` enforces at request time.
+ *
+ * Stops checking as soon as a segment's target cannot be resolved: on a non-entity resource declaring its own dotted
+ * relationship paths there is no relation metadata to walk, and a path is not going to be dropped from the docs on the
+ * strength of something this cannot see.
+ */
+const isReadableIncludePath = (rootEntity: ClassType<object>, path: string): boolean => {
+  let cursor: ClassType<object> | undefined = rootEntity;
+
+  for (const segment of path.split('.')) {
+    if (!cursor) {
+      return true;
+    }
+
+    if (!resolveJsonApiFieldAccess(cursor, segment).readable) {
+      return false;
+    }
+
+    cursor = getRelationTargetMap(cursor).get(segment);
+  }
+
+  return true;
+};
+
 const collectIncludePaths = (rootEntity: ClassType<object>): string[] => {
   const paths: string[] = [];
 
@@ -86,12 +112,17 @@ export const buildJsonApiQueryParamsDecorators = (
     return [];
   }
 
-  const relations =
+  const declaredRelations =
     metadata.relationships.length > 0
       ? metadata.relationships
       : isEntityResource(entity)
         ? collectIncludePaths(entity)
         : [];
+
+  // The `include` enum must offer exactly what `buildRelations` will accept, or the
+  // document advertises a 400. Filtered whatever the source, so an explicitly declared
+  // relationship list is narrowed by field access the same way `fields` is below.
+  const relations = declaredRelations.filter((path) => isReadableIncludePath(entity, path));
 
   const columns =
     metadata.fields.length > 0 ? metadata.fields : isEntityResource(entity) ? getEntityColumnKeys(entity) : [];
