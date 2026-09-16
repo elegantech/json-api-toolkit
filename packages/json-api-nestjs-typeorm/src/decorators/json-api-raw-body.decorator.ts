@@ -1,3 +1,5 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
 import { SetMetadata } from '@nestjs/common';
 
 import { JSON_API_RAW_BODY_METADATA } from '#/constants.js';
@@ -14,3 +16,31 @@ import { JSON_API_RAW_BODY_METADATA } from '#/constants.js';
  * The request-side counterpart of {@link JsonApiRawResponse}.
  */
 export const JsonApiRawBody = (): ClassDecorator => SetMetadata(JSON_API_RAW_BODY_METADATA, true);
+
+/**
+ * The Standard Schema counterpart of {@link JsonApiRawBody}: marks a schema (Zod, Valibot, ArkType, …) as describing a
+ * raw, non-JSON:API request body, so its validation errors get plain RFC 6901 JSON Pointers rooted at the body.
+ *
+ * A class DTO carries the marker in its own reflection metadata; a schema is a plain object, so the marker is written
+ * onto the schema itself under the very same key. That is what makes it visible to the global pipe and to any
+ * param-level instance alike — both receive the same schema through `ArgumentMetadata.schema`, exactly as both receive
+ * the same `metatype` for a class DTO. A module-scoped registry would not do: `reflect-metadata` keeps a single
+ * process-wide store, so the mark survives a package loaded through more than one specifier.
+ *
+ * Returns the schema, so it can wrap the declaration in place:
+ *
+ * ```ts
+ * const credentialsSchema = jsonApiRawBodySchema(z.object({ password: z.string().min(1) }));
+ * ```
+ */
+export const jsonApiRawBodySchema = <TSchema extends StandardSchemaV1>(schema: TSchema): TSchema => {
+  Reflect.defineMetadata(JSON_API_RAW_BODY_METADATA, true, schema);
+
+  return schema;
+};
+
+/**
+ * Whether a schema was marked with {@link jsonApiRawBodySchema}.
+ */
+export const isJsonApiRawBodySchema = (schema: StandardSchemaV1): boolean =>
+  Reflect.getMetadata(JSON_API_RAW_BODY_METADATA, schema) === true;

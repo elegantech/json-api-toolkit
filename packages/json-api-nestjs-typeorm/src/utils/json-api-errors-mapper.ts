@@ -1,3 +1,4 @@
+import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { ValidationError } from 'class-validator';
 
 import { type ArgumentMetadata, HttpStatus } from '@nestjs/common';
@@ -18,6 +19,14 @@ export interface IMapToJsonApiErrorsOptions {
    * `false`.
    */
   rawBody?: boolean;
+}
+
+export interface IMapStandardSchemaIssuesOptions extends IMapToJsonApiErrorsOptions {
+  /**
+   * The value that was validated. Used to echo the offending value under `meta.value`, so a schema-validated body
+   * reports the same envelope shape as a class-validated one (where the value comes from `ValidationError.value`).
+   */
+  value?: unknown;
 }
 
 interface IFlattenedError {
@@ -108,6 +117,95 @@ export const mapToJsonApiErrors = (
 
       list.push(item);
     }
+  }
+
+  if (list.length === 0) {
+    return [
+      {
+        status: String(status),
+        title: 'Validation failed',
+        detail: 'Request validation failed.',
+      },
+    ];
+  }
+
+  return list;
+};
+
+type StandardSchemaIssuePath = ReadonlyArray<PropertyKey | StandardSchemaV1.PathSegment>;
+
+const issuePathKey = (segment: PropertyKey | StandardSchemaV1.PathSegment): PropertyKey =>
+  typeof segment === 'object' ? segment.key : segment;
+
+/**
+ * Renders a Standard Schema issue path as the dot path the pointer helpers expect. Array indices stay numeric segments
+ * (`data.attributes.tags.0`), which both pointer builders already map to `/data/attributes/tags/0`.
+ */
+const issueDotPath = (path: StandardSchemaIssuePath | undefined): string => {
+  if (!path || path.length === 0) {
+    return '';
+  }
+
+  return path.map((segment) => String(issuePathKey(segment))).join('.');
+};
+
+/**
+ * Walks the validated value along an issue path to recover the member the issue is about. Returns `undefined` for a
+ * path that does not resolve, which is also what class-validator reports for a missing member.
+ */
+const resolveIssueValue = (root: unknown, path: StandardSchemaIssuePath | undefined): unknown => {
+  if (!path || path.length === 0) {
+    return undefined;
+  }
+
+  let current: unknown = root;
+
+  for (const segment of path) {
+    if (current === null || typeof current !== 'object') {
+      return undefined;
+    }
+
+    current = (current as Record<PropertyKey, unknown>)[issuePathKey(segment)];
+  }
+
+  return current;
+};
+
+/**
+ * Maps the issues of a failed Standard Schema validation (Zod, Valibot, ArkType, …) onto the same JSON:API error
+ * envelope `mapToJsonApiErrors` produces for class-validator.
+ *
+ * Unlike a class-validator constraint, a Standard Schema issue carries no machine-readable identifier, so the emitted
+ * errors have no `code`; the human-readable `message` becomes `detail`. An issue with no path describes the document as
+ * a whole (a refinement over the whole body, say) and is emitted without a `source`.
+ */
+export const mapStandardSchemaIssuesToJsonApiErrors = (
+  issues: readonly StandardSchemaV1.Issue[],
+  where: ValidationLocation,
+  status: HttpStatus = HttpStatus.UNPROCESSABLE_ENTITY,
+  options: IMapStandardSchemaIssuesOptions = {}
+): IJsonApiError[] => {
+  const rawBody = options.rawBody ?? false;
+
+  const list: IJsonApiError[] = [];
+
+  for (const issue of issues) {
+    const path = issueDotPath(issue.path);
+
+    const item: IJsonApiError = {
+      status: String(status),
+      title: 'Validation failed',
+      detail: issue.message,
+      meta: { value: resolveIssueValue(options.value, issue.path) ?? undefined },
+    };
+
+    const source = path.length > 0 ? buildSource(where, path, rawBody) : undefined;
+
+    if (source) {
+      item.source = source;
+    }
+
+    list.push(item);
   }
 
   if (list.length === 0) {
