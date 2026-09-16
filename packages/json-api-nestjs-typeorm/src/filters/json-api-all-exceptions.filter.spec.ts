@@ -1,5 +1,6 @@
 import {
   type ArgumentsHost,
+  BadRequestException,
   HttpException,
   HttpStatus,
   InternalServerErrorException,
@@ -56,6 +57,28 @@ describe('JsonApiAllExceptionsFilter', () => {
           detail: 'An unexpected error occurred.',
         },
       ],
+    });
+  });
+
+  // NestJS 12 serializes `errorCode` into the exception body, which is what JSON:API's
+  // `code` member means. Without this mapping the feature dies at this filter.
+  it("carries an HttpException's errorCode into the JSON:API code member", () => {
+    const { host, json } = createContext();
+
+    filter.catch(new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWORD' }), host);
+
+    expect(json).toHaveBeenCalledWith({
+      errors: [{ status: '400', code: 'WEAK_PASSWORD', title: 'BadRequestException', detail: 'Password is too weak' }],
+    });
+  });
+
+  it('omits `code` entirely when the exception carries none', () => {
+    const { host, json } = createContext();
+
+    filter.catch(new BadRequestException('plain'), host);
+
+    expect(json).toHaveBeenCalledWith({
+      errors: [{ status: '400', title: 'BadRequestException', detail: 'plain' }],
     });
   });
 
