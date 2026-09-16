@@ -1,10 +1,23 @@
 import type { Response } from 'express';
 
-import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import {
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 
 import type { IJsonApiError, IJsonApiErrorsResponse } from '@elegantech/json-api-core';
 
 import { JSON_API_MEDIA_TYPE } from '#/constants.js';
+import {
+  type IJsonApiServerErrorReporter,
+  JSON_API_SERVER_ERROR_REPORTER,
+} from '#/errors/json-api-server-error-reporter.js';
 
 // Sibling import stays relative: `#/*` resolves to the package's `dist`, so the
 // alias would load a SECOND copy of this module (the very duplication the
@@ -66,13 +79,20 @@ const messageFromBody = (body: unknown): string | undefined => {
  *   invisible to CI, which resolves a single instance.
  * - Non-HTTP errors become a 500 envelope with no internal detail leaked.
  *
- * 5xx are logged at error level with the stack; 4xx are left to the application's access log. Uses the `@nestjs/common`
- * `Logger`, which routes through whatever logger the app wires via `app.useLogger` — so this package gains no
- * logging-framework dependency.
+ * 5xx are logged at error level with the stack and handed to the optional {@link JSON_API_SERVER_ERROR_REPORTER}; 4xx
+ * are left to the application's access log. Uses the `@nestjs/common` `Logger`, which routes through whatever logger
+ * the app wires via `app.useLogger` — so this package gains no logging-framework dependency, and no error-tracking one
+ * either.
  */
 @Catch()
 export class JsonApiAllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(JsonApiAllExceptionsFilter.name);
+
+  // `@Inject` is explicit because the parameter is optional and its type is an interface: there is no class for
+  // `design:paramtypes` to carry, so the token is the only thing Nest can resolve this by.
+  constructor(
+    @Optional() @Inject(JSON_API_SERVER_ERROR_REPORTER) private readonly reporter?: IJsonApiServerErrorReporter
+  ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
@@ -92,6 +112,8 @@ export class JsonApiAllExceptionsFilter implements ExceptionFilter {
         `Unhandled ${String(status)} error`,
         exception instanceof Error ? exception.stack : String(exception)
       );
+
+      this.reporter?.report(exception, status, host);
     }
 
     response.setHeader('content-type', JSON_API_MEDIA_TYPE);

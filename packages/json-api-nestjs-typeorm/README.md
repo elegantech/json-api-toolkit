@@ -124,6 +124,38 @@ Two details worth knowing:
 
 Nothing in the schema branch reads `design:*` metadata, so it behaves the same whether the application compiles with `tsc` or SWC, and whether or not it enables the `@nestjs/swagger` CLI plugin.
 
+## Reporting server errors
+
+The catch-all filter logs every `5xx` and can hand it to an error-tracking service of your choice. Provide `JSON_API_SERVER_ERROR_REPORTER` and it is called once per server error, after the log and before the envelope goes out; leave it unprovided and nothing changes.
+
+```ts
+import { JSON_API_SERVER_ERROR_REPORTER, type IJsonApiServerErrorReporter } from '@elegantech/json-api-nestjs-typeorm';
+
+@Global()
+@Module({
+  providers: [
+    {
+      provide: JSON_API_SERVER_ERROR_REPORTER,
+      useValue: {
+        report: (exception, status, host) => {
+          // `host` is untouched: derive the request, the user, whatever your telemetry needs.
+        },
+      } satisfies IJsonApiServerErrorReporter,
+    },
+  ],
+  exports: [JSON_API_SERVER_ERROR_REPORTER],
+})
+export class ErrorReportingModule {}
+```
+
+Three things worth knowing:
+
+- **`@Global()` is not optional.** Global filters are instantiated inside `JsonApiModule`'s injector, so a provider scoped to a feature module is invisible to them.
+- **Only `status >= 500` reaches the reporter.** The 4xx paths — including the structural `EntityNotFoundError → 404` mapping — never do: they are answers, not failures.
+- **It is called synchronously** while the response is being formed. Do not block on I/O, and do not throw: a reporter that fails replaces the error the client was about to receive.
+
+The catch-all filter is the right place for this because Nest runs only the first filter whose `@Catch` matches, making it the one point that knows both the final status and that 404 mapping.
+
 ## Design notes
 
 - **No inheritance contract**: resources are discovered through TypeORM's metadata storage (`isTypeOrmEntityClass`), never through a mandatory base class. Non-persisted (RPC-style) resource classes still work: their success response is documented as a JSON:API envelope wrapping the class's own `@ApiProperty` schema (declare the `id` property without `@ApiProperty` so it is not duplicated inside `attributes`), and they serialize without relationships.
