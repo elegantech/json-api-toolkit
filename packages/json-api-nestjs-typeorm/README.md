@@ -1,6 +1,6 @@
 # @elegantech/json-api-nestjs-typeorm
 
-[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11 + TypeORM** (Express platform): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
+[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11/12 + TypeORM** (Express platform): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
 
 Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic types + the `$` filter dialect).
 
@@ -10,7 +10,7 @@ Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic typ
 pnpm add @elegantech/json-api-nestjs-typeorm @elegantech/json-api-core
 ```
 
-Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11, `@nestjs/swagger` ^11.4, `@nestjs/mapped-types`, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`, `express` ^5. Requires Node.js >= 24. **Express only** — the guard, filters and interceptor use Express request/response types.
+Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`, `express` ^5. Requires Node.js >= 24. **Express only** — the guard, filters and interceptor use Express request/response types.
 
 ## Quick start
 
@@ -86,6 +86,43 @@ Four guards worth knowing about, because they decide a status code you would oth
 
 - **`null` on a `NOT NULL` attribute answers 422.** An entity marks an attribute `@IsOptional()` so it can be _omitted_ from a `PATCH`; class-validator reads that as "skip every validator on `null` **or** `undefined`", which used to let an explicit `null` reach the database constraint. The generated create/update DTOs narrow that condition to `undefined` for every attribute backed by a real, non-nullable column: omitting the attribute still works exactly as before, sending `"attr": null` is now a validation error. A `nullable` column keeps accepting `null`, and no entity-side annotation is needed.
 - **`assertResolvableId(Entity, id)`** (exported from `/utils`) refuses — as a 404 — an id the entity's `uuid` primary key could never hold. `CrudServiceBase` already applies it to the resource's own id on every id-addressed operation; call it yourself when a service takes an id from the route and looks up **another** entity with it (a nested create resolving its parent), so a malformed path id is _not found_ instead of aborting the statement in Postgres.
+
+## Validation
+
+Request bodies and query parameters are validated by `JsonApiValidationPipe`, registered globally by `JsonApiModule`. It takes two kinds of contract and reports both through the same JSON:API error envelope — status `422`, one error per failure, the offending member in `source.pointer` (bodies) or `source.parameter` (query and path).
+
+**Class DTOs** are the default, validated with class-validator. This is what the generated create/update documents use.
+
+**Standard Schemas** — Zod, Valibot, ArkType, anything implementing [Standard Schema](https://github.com/standard-schema/standard-schema) — are supported on **NestJS 12**, which carries the schema on the parameter metadata:
+
+```ts
+import { z } from 'zod';
+
+const createArticle = z.object({
+  data: z.object({
+    type: z.literal('articles'),
+    attributes: z.object({ title: z.string().min(1) }),
+  }),
+});
+
+@Post()
+create(@Body({ schema: createArticle }) body: z.infer<typeof createArticle>) {
+  return this.service.create(body);
+}
+```
+
+An issue path becomes the pointer, so `['data', 'attributes', 'title']` is reported at `/data/attributes/title`, and `meta.value` echoes the member that failed. A Standard Schema issue carries no machine-readable identifier the way a class-validator constraint does, so these errors have no `code`.
+
+Two details worth knowing:
+
+- **The schema's output reaches the handler.** Unlike the class branch, which defaults to `transform: false` because a JSON:API document is checked and not rebuilt, the schema branch returns what the schema produced — coercions, defaults and `.transform()` included. Pass `transform: false` to the pipe to keep the raw request value instead; an explicit setting governs both branches.
+- **Raw bodies are marked on the schema.** `@JsonApiRawBody()` marks a DTO _class_ as a flat, non-envelope body so its pointers are rooted at the body itself (`/credentials/password`). Its schema counterpart is `jsonApiRawBodySchema()`, which wraps the declaration in place:
+
+  ```ts
+  const credentials = jsonApiRawBodySchema(z.object({ password: z.string().min(1) }));
+  ```
+
+Nothing in the schema branch reads `design:*` metadata, so it behaves the same whether the application compiles with `tsc` or SWC, and whether or not it enables the `@nestjs/swagger` CLI plugin.
 
 ## Design notes
 
