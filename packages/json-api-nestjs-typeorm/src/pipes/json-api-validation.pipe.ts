@@ -23,16 +23,26 @@ import {
 
 export interface IJsonApiValidationOptions extends ValidationPipeOptions {
   /**
-   * HTTP status emitted by the validation error envelope. Defaults to 422.
+   * The `status` member each JSON:API error object carries. Defaults to 422.
+   *
+   * **Not the response status.** A validation failure always answers HTTP 422, because the exception factory below
+   * builds an `UnprocessableEntityException` regardless. Setting this to anything else therefore makes the document
+   * disagree with the response it travels in — the spec defines `status` as "the HTTP status code applicable to this
+   * problem".
    */
   errorStatus?: HttpStatus;
 
   /**
-   * Whether the validated value replaces the request value.
+   * Whether the handler receives a class **instance** rather than a plain object.
    *
-   * Inherited from `ValidationPipeOptions`, but the default differs per branch when it is left unset: `false` for a
-   * class DTO (a JSON:API document is checked, not rebuilt) and `true` for a Standard Schema, whose output — coercions,
-   * defaults, `.transform()` — is the reason to use one. Setting it explicitly governs both.
+   * It does **not** decide whether values are converted. Nest returns `classToPlain(entity)` whenever more than one
+   * `validatorOptions` key is set — always true here — so `@Type(() => Number)` and friends already apply with this
+   * left unset: `page[size]=10` reaches a handler as the number `10` either way. What `true` adds for a class DTO is
+   * the instance itself, which only matters for `instanceof` checks or methods declared on the DTO.
+   *
+   * The Standard Schema branch defaults to `true` for a different reason: the schema's output — coercions, defaults,
+   * `.transform()` — is the point of using one, and it has no `whitelist` path that would return it anyway. Setting
+   * this explicitly governs both branches.
    */
   transform?: boolean;
 }

@@ -136,7 +136,12 @@ JsonApiModule.forRoot({
 
 Both register exactly the same enhancers — the options travel through a token the module gives a default value and `forRoot` overrides, so there is no second global pipe, interceptor or filter either way.
 
-`validation` reaches the global validation pipe: `errorStatus` (the `status` member the error objects carry — the HTTP status of a validation failure is always 422), `transform`, and any `ValidationPipeOptions` on top.
+`validation` reaches the global validation pipe, and two of its options are easy to misread:
+
+- **`errorStatus`** is the `status` member the JSON:API error objects carry, **not** the response status. A validation failure always answers HTTP 422, so setting this to anything else makes the document disagree with its own response.
+- **`transform`** decides whether the handler receives a class instance rather than a plain object. It does **not** decide whether values are converted: `@Type(() => Number)` already applies with it unset, so `page[size]=10` arrives as the number `10` either way.
+
+Any other `ValidationPipeOptions` pass through on top.
 
 > Values read while classes are being decorated cannot be configured here — the page size baked into the generated OpenAPI parameters, for one. Decoration runs long before any module is instantiated, so such an option would appear to work and silently not.
 
