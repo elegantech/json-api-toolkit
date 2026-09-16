@@ -288,8 +288,8 @@ const validateFilterUuidValues = (
 };
 
 type FieldPathResolution =
-  | { kind: 'column'; type: unknown; isArray: boolean }
-  | { kind: 'relation'; target: ClassType<object> }
+  | { kind: 'column'; type: unknown; isArray: boolean; propertyName: string }
+  | { kind: 'relation'; target: ClassType<object>; propertyName: string }
   | { kind: 'unknown'; badSegment: string; depth: number }
   | { kind: 'refused'; badSegment: string; depth: number };
 
@@ -331,12 +331,19 @@ const resolveFieldPath = (
 
     if (index === segments.length - 1) {
       if (columnTypes.has(segment)) {
-        return { kind: 'column', type: columnTypes.get(segment), isArray: getArrayColumnSet(cursor).has(segment) };
+        return {
+          kind: 'column',
+          type: columnTypes.get(segment),
+          isArray: getArrayColumnSet(cursor).has(segment),
+          propertyName: segment,
+        };
       }
 
       const target = relations.get(segment);
 
-      return target ? { kind: 'relation', target } : { kind: 'unknown', badSegment: segment, depth: index };
+      return target
+        ? { kind: 'relation', target, propertyName: segment }
+        : { kind: 'unknown', badSegment: segment, depth: index };
     }
 
     const target = relations.get(segment);
@@ -370,6 +377,46 @@ const unknownFieldError = (path: string[], segment: string, target: 'filter' | '
   source: { parameter: target === 'sort' ? 'sort' : formatFilterParameter(path) },
 });
 
+/**
+ * A relation has no value of its own: it is always filtered through the fields of the related resource
+ * (`filter[author][id]=…`). A scalar or an operator placed directly on it (`filter[author]=…`, `filter[author][$in]=…`)
+ * describes nothing about the resource — and reached TypeORM, which walks the string as if it were an object of
+ * properties and answered a 500.
+ */
+const relationShapeError = (path: string[], segment: string): IJsonApiError => ({
+  status: '400',
+  code: 'badRequest',
+  title: 'Invalid filter',
+  detail:
+    `"${segment}" is a relation of this resource: filter it through a field of the related resource ` +
+    `(e.g. ${formatFilterParameter(path)}[id]=…), not with a value or an operator of its own.`,
+  source: { parameter: formatFilterParameter(path) },
+});
+
+/**
+ * The mirror of {@link relationShapeError}: a column does have a value of its own, but no fields inside it to nest
+ * into. An object that is not a group of operators — a client that encoded the `$` twice, so the operator arrived as
+ * `%2524between` and decoded once into the literal key `%24between`, or an operator misspelled without its `$` — used
+ * to reach the `where` whole, and the database received it serialized as a parameter: `invalid input syntax for type
+ * …`, a 500 that tells the caller nothing.
+ *
+ * Jsonb columns fall under the rule too: a nested object there used to compare the whole document and quietly return
+ * nothing. The supported way to search inside jsonb is the `$valueInAnyKey*` operators.
+ *
+ * The unrecognised keys go in the detail deliberately — they are the parameter the client itself sent, and seeing them
+ * spelled out is what turns the failure into something diagnosable without reading our logs.
+ */
+const columnShapeError = (path: string[], segment: string, keys: string[]): IJsonApiError => ({
+  status: '400',
+  code: 'badRequest',
+  title: 'Invalid filter',
+  detail:
+    `"${segment}" is a field of this resource: filter it with a value (${formatFilterParameter(path)}=…) or with a ` +
+    `known operator (e.g. ${formatFilterParameter(path, '$eq')}=…), not with a nested object. ` +
+    `Unrecognised ${keys.length === 1 ? 'key' : 'keys'}: ${keys.map((key) => `"${key}"`).join(', ')}.`,
+  source: { parameter: formatFilterParameter(path) },
+});
+
 const operatorTypeError = (path: string[], operator: string, detail: string): IJsonApiError => ({
   status: '422',
   code: 'IsJsonApiFilter',
@@ -380,10 +427,16 @@ const operatorTypeError = (path: string[], operator: string, detail: string): IJ
 
 /**
  * Walks the filter tree validating (1) every field / relation path exists on the resource **and is `filterable`** —
- * else a 400, mirroring `?include` — and (2) each operator suits its column type — else a 422 (`$valueInAnyKey*` needs
- * a jsonb column; LIKE / comparison operators cannot apply to one). Without this an unknown field hit TypeORM as an
- * `EntityPropertyNotFoundError` 500, and a jsonb/operator mismatch as a Postgres 500. The 400 (unknown or refused
- * field) and 422 (operator/type) errors are collected separately so the caller throws the right status.
+ * else a 400, mirroring `?include` —, (2) a relation carries a nested object of the related resource's fields, never a
+ * value or an operator of its own — else a 400 too —, (3) a column carries a value or a group of known operators, never
+ * a nested object — else a 400 as well — and (4) each operator suits its column type — else a 422 (`$valueInAnyKey*`
+ * needs a jsonb column; LIKE / comparison operators cannot apply to one). Without this an unknown field or a scalar on
+ * a relation hit TypeORM as an `EntityPropertyNotFoundError` 500, an object on a column reached the database serialized
+ * as a parameter, and a jsonb/operator mismatch failed there too. The 400 (shape) and 422 (operator/type) errors are
+ * collected separately so the caller throws the right status.
+ *
+ * Rules (2) and (3) together make the dialect total: every filter value is a scalar, a group of known operators, or an
+ * error — nothing reaches the database whose meaning could not be stated here.
  *
  * A field the resource declares `filterable: false` is the same class of answer as a field it does not have — the
  * resource does not offer it here — so it is the same 400, with the same shape and `source.parameter`.
@@ -433,14 +486,24 @@ const validateFilterFields = (
     const fullPath = [...basePath, ...segments];
 
     if (resolution.kind === 'relation') {
-      if (isPlainObject(value) && !isOperatorObject(value)) {
-        validateFilterFields(value, resolution.target, fullPath, fieldErrors, typeErrors);
+      if (!isPlainObject(value) || isOperatorObject(value)) {
+        fieldErrors.push(relationShapeError(fullPath, resolution.propertyName));
+
+        continue;
       }
+
+      validateFilterFields(value, resolution.target, fullPath, fieldErrors, typeErrors);
 
       continue;
     }
 
-    if (isPlainObject(value) && isOperatorObject(value)) {
+    if (isPlainObject(value)) {
+      if (!isOperatorObject(value)) {
+        fieldErrors.push(columnShapeError(fullPath, resolution.propertyName, Object.keys(value)));
+
+        continue;
+      }
+
       const isJsonb = isJsonbColumnType(resolution.type);
 
       for (const operator of Object.keys(value)) {
@@ -465,10 +528,14 @@ const validateFilterFields = (
 /**
  * Converts a `filter` object to a TypeORM `where`. The base group is one AND object; each `$or` group is an additional
  * root-level object (TypeORM ORs the array). Supports `filter[field]=v`, `filter[field][$op]=v`,
- * `filter[relation][field]=v`, and `filter[$or][n][...]`.
+ * `filter[relation][field]=v`, and `filter[$or][n][...]`. A relation is only ever filtered through the related
+ * resource's fields — `filter[relation]=v` and `filter[relation][$op]=v` are rejected — and a column only with a value
+ * or a group of known operators — `filter[field][anythingElse]=v` is rejected.
  *
- * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, or one it
- *   declares `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent).
+ * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, one it declares
+ *   `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent), a value or operator placed
+ *   directly on a relation instead of nesting a field of it, or an object under a column that is not a group of known
+ *   operators.
  * @throws JsonApiHttpException 422 when an operator is incompatible with its column type, or a UUID column filter
  *   carries a malformed value.
  */
