@@ -1,4 +1,11 @@
-import { type ArgumentsHost, HttpException, HttpStatus, Logger, NotFoundException } from '@nestjs/common';
+import {
+  type ArgumentsHost,
+  HttpException,
+  HttpStatus,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
@@ -126,5 +133,78 @@ describe('JsonApiAllExceptionsFilter', () => {
     expect(json).toHaveBeenCalledWith({
       errors: [{ status: '404', title: 'NotFoundException', detail: 'Nope' }],
     });
+  });
+
+  // The seam an application wires its error tracking to. Everything below 500 is
+  // deliberately out of its reach: those are answers, not failures.
+  describe('with a server error reporter', () => {
+    const report = vi.fn();
+
+    const reporting = new JsonApiAllExceptionsFilter({ report });
+
+    beforeEach(() => {
+      report.mockClear();
+    });
+
+    it('reports a non-HTTP error once, as a 500, with the host', () => {
+      const { host } = createContext();
+
+      const error = new Error('boom');
+
+      reporting.catch(error, host);
+
+      expect(report).toHaveBeenCalledTimes(1);
+
+      // The host goes through untouched: deriving the request or the user from it
+      // is the application's business, not this package's.
+      expect(report).toHaveBeenCalledWith(error, HttpStatus.INTERNAL_SERVER_ERROR, host);
+    });
+
+    it('reports a 5xx HttpException with its own status', () => {
+      const { host } = createContext();
+
+      const error = new InternalServerErrorException('down');
+
+      reporting.catch(error, host);
+
+      expect(report).toHaveBeenCalledWith(error, HttpStatus.INTERNAL_SERVER_ERROR, host);
+    });
+
+    it('does not report a 4xx HttpException', () => {
+      const { host } = createContext();
+
+      reporting.catch(new NotFoundException('Nope'), host);
+
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('does not report an already-formed 4xx JSON:API envelope', () => {
+      const { host } = createContext();
+
+      const envelope = { errors: [{ status: '401', code: 'unauthorized', title: 'Unauthorized' }] };
+
+      reporting.catch(new HttpException(envelope, HttpStatus.UNAUTHORIZED), host);
+
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('leaves the structural EntityNotFoundError path alone, which answers 404', () => {
+      const { host, status } = createContext();
+
+      reporting.catch(new EntityNotFoundError(class Sample {}, { id: 'e0d9f4c2' }), host);
+
+      expect(status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
+
+      expect(report).not.toHaveBeenCalled();
+    });
+  });
+
+  it('keeps working with no reporter provided', () => {
+    const { host, status } = createContext();
+
+    // The constructor argument is optional: without a provider Nest passes nothing.
+    expect(() => new JsonApiAllExceptionsFilter().catch(new Error('boom'), host)).not.toThrow();
+
+    expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
   });
 });

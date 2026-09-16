@@ -110,6 +110,12 @@ The rule stands, and the chosen API shape makes it hold by construction: the dec
 
 That step needs `JsonApiModule.forRoot()` to carry the adapter choice; the module is a static `@Module` today, so the option should be added (keeping the plain import working) before anything depends on it.
 
+## The one injectable seam (`JSON_API_SERVER_ERROR_REPORTER`)
+
+The catch-all filter is the only point that knows both the final status and the structural `EntityNotFoundError → 404` mapping, because Nest runs only the first filter whose `@Catch` matches. That makes it the right place to hand server errors to an application's error tracking — and the wrong place to name a vendor, so the filter takes an `@Optional()` token instead and calls it only on `status >= 500`. With no provider the behaviour is unchanged, which is what keeps the package free of an error-tracking dependency while still offering the seam.
+
+**A Nest trap this exposed**, worth knowing before adding any other optional dependency: `@Inject` tokens are read with `Reflect.getMetadata`, which walks the prototype chain, while `@Optional()` markers are read with `Reflect.getOwnMetadata`, which does not. A subclass therefore inherits the _requirement_ without the permission to go without it, and refuses to instantiate. `JsonApiNotFoundExceptionFilter` re-declares the constructor for exactly this reason; so must any consumer subclassing a filter. The dist canary (`src/dist-smoke/`) is what caught it — the unit tests construct filters directly and never exercise Nest's injector.
+
 ## Naming
 
 Public decorators and providers keep the `JsonApi` prefix (`@JsonApiResource`, `@JsonApiResourceField`, `JsonApiModule`, …) even where the package scope would already disambiguate. The prefix is a discovery affordance: typing `JsonApi` in an editor surfaces the whole family. Length is the accepted trade-off; do not mix prefixed and unprefixed names in the same family.

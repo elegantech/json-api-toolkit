@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express';
 
-import { type ArgumentsHost, Catch, HttpStatus, NotFoundException } from '@nestjs/common';
+import { type ArgumentsHost, Catch, HttpStatus, Inject, NotFoundException, Optional } from '@nestjs/common';
 
 import { JSON_API_MEDIA_TYPE } from '#/constants.js';
+import {
+  type IJsonApiServerErrorReporter,
+  JSON_API_SERVER_ERROR_REPORTER,
+} from '#/errors/json-api-server-error-reporter.js';
 
 import { JsonApiAllExceptionsFilter } from './json-api-all-exceptions.filter.js';
 
@@ -99,6 +103,15 @@ export const allowedMethodsForPath = (application: unknown, path: string): reado
  */
 @Catch(NotFoundException)
 export class JsonApiNotFoundExceptionFilter extends JsonApiAllExceptionsFilter {
+  // The optional dependency is re-declared rather than inherited, and it has to be: Nest reads `@Inject` tokens with
+  // `Reflect.getMetadata`, which walks the prototype chain, but reads `@Optional()` markers with
+  // `Reflect.getOwnMetadata`, which does not. A subclass therefore inherits the requirement without the permission to
+  // go without it, and refuses to instantiate when no reporter is provided. Any subclass of this filter — including
+  // one written by a consumer — needs the same declaration.
+  constructor(@Optional() @Inject(JSON_API_SERVER_ERROR_REPORTER) reporter?: IJsonApiServerErrorReporter) {
+    super(reporter);
+  }
+
   override catch(exception: NotFoundException, host: ArgumentsHost): void {
     const context = host.switchToHttp();
 

@@ -4,3 +4,5 @@ export type { IJsonApiError, IJsonApiErrorSource, IJsonApiErrorsResponse } from 
 export * from './json-api-error-codes.js';
 
 export * from './json-api-http.exception.js';
+
+export * from './json-api-server-error-reporter.js';
