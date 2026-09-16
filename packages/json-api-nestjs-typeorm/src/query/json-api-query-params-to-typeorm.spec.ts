@@ -262,6 +262,60 @@ describe('buildWhere', () => {
     }
   });
 
+  it('throws a 400 for a value or an operator placed directly on a relation', () => {
+    // Both used to pass validation and reach TypeORM, which walks the string as an
+    // object of properties: EntityPropertyNotFoundError, surfaced as a 500.
+    for (const filter of [{ author: 'a1' }, { author: { $in: 'a1' } }, { 'author.profile': 'p1' }]) {
+      expect(() => buildWhere(filter, TestPost)).toThrow(HttpException);
+
+      try {
+        buildWhere(filter, TestPost);
+      } catch (error) {
+        const [issue] = errorsOf(error);
+
+        expect(issue.status).toBe('400');
+
+        expect(issue.detail).toContain('is a relation of this resource');
+      }
+    }
+  });
+
+  it('throws a 400 for a relation shape inside an $or group', () => {
+    expect(() => buildWhere({ $or: [{ author: 'a1' }] }, TestPost)).toThrow(HttpException);
+  });
+
+  it('throws a 400 for an object under a column that is not a group of operators', () => {
+    expect.assertions(3);
+
+    // The real shape of this: a client that encoded the `$` twice, so `$between`
+    // arrived as `%2524between` and decoded once into this literal key.
+    try {
+      buildWhere({ views: { '%24between': '1,2' } }, TestPost);
+    } catch (error) {
+      const [issue] = errorsOf(error);
+
+      expect(issue.status).toBe('400');
+
+      expect(issue.detail).toContain('is a field of this resource');
+
+      // Naming the keys back is what makes the query diagnosable client-side.
+      expect(issue.detail).toContain('"%24between"');
+    }
+  });
+
+  it('holds the rule on a jsonb column, which used to compare the whole document', () => {
+    // Silently matched nothing before; `$valueInAnyKey*` is the supported way in.
+    expect(() => buildWhere({ labels: { es: 'hola' } }, TestPost)).toThrow(HttpException);
+  });
+
+  it('still accepts every shape the dialect does define', () => {
+    expect(buildWhere({ title: 'Hello' }, TestPost)).toEqual([{ title: 'Hello' }]);
+
+    expect(buildWhere({ 'author.name': 'Jane' }, TestPost)).toEqual([{ author: { name: 'Jane' } }]);
+
+    expect(buildWhere({ author: { name: 'Jane' } }, TestPost)).toEqual([{ author: { name: 'Jane' } }]);
+  });
+
   it('throws a 400 for a filter reaching through a non-filterable relation', () => {
     expect.assertions(2);
 

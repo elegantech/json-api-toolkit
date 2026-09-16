@@ -135,6 +135,39 @@ describe('an attribute a document does not accept', () => {
 
 const linkage = (): unknown => ({ data: { type: 'ledgers', id: '0192f0c2-0000-7000-8000-000000000002' } });
 
+// `null` is not "omitted": the member is present and holds something the document
+// cannot describe. It used to validate clean — `IsOptional` skips `null` too — and
+// `whitelist` then stripped it, so the request read as applied.
+describe('a nested member sent as null', () => {
+  const id = '0192f0c2-0000-7000-8000-000000000001';
+
+  it('answers 422 for `attributes: null`', async () => {
+    const { errors } = await validate(UpdateStatementDto, { data: { type: 'statements', id, attributes: null } });
+
+    expect(errors[0]).toMatchObject({ source: { pointer: '/data/attributes' } });
+  });
+
+  it('answers 422 for `relationships: null`', async () => {
+    const { errors } = await validate(UpdateStatementDto, { data: { type: 'statements', id, relationships: null } });
+
+    expect(errors[0]).toMatchObject({ source: { pointer: '/data/relationships' } });
+  });
+
+  it('answers 422 for a single relationship sent as null', async () => {
+    const { errors } = await validate(UpdateStatementDto, {
+      data: { type: 'statements', id, relationships: { category: null } },
+    });
+
+    expect(errors[0]).toMatchObject({ source: { pointer: '/data/relationships/category' } });
+  });
+
+  it('still accepts omitting the members entirely', async () => {
+    const { errors } = await validate(UpdateStatementDto, { data: { type: 'statements', id } });
+
+    expect(errors).toEqual([]);
+  });
+});
+
 // The same payoff on the other half of the resource object. Selecting relations
 // per document is what puts them on this path at all: while every document
 // declared the same relationships, re-pointing an immutable relation validated
