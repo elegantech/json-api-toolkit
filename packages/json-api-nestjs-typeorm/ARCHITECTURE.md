@@ -114,7 +114,11 @@ That step needs `JsonApiModule.forRoot()` to carry the adapter choice; the modul
 
 The catch-all filter is the only point that knows both the final status and the structural `EntityNotFoundError → 404` mapping, because Nest runs only the first filter whose `@Catch` matches. That makes it the right place to hand server errors to an application's error tracking — and the wrong place to name a vendor, so the filter takes an `@Optional()` token instead and calls it only on `status >= 500`. With no provider the behaviour is unchanged, which is what keeps the package free of an error-tracking dependency while still offering the seam.
 
-**A Nest trap this exposed**, worth knowing before adding any other optional dependency: `@Inject` tokens are read with `Reflect.getMetadata`, which walks the prototype chain, while `@Optional()` markers are read with `Reflect.getOwnMetadata`, which does not. A subclass therefore inherits the _requirement_ without the permission to go without it, and refuses to instantiate. `JsonApiNotFoundExceptionFilter` re-declares the constructor for exactly this reason; so must any consumer subclassing a filter. The dist canary (`src/dist-smoke/`) is what caught it — the unit tests construct filters directly and never exercise Nest's injector.
+**Worth knowing before adding any other optional dependency**, because it is easy to mistake for a framework bug and is not one. `@Inject` tokens are read with `Reflect.getMetadata`, which walks the prototype chain, while `@Optional()` markers are read with `Reflect.getOwnMetadata`, which does not. A subclass therefore inherits the _requirement_ without the permission to go without it, and refuses to instantiate.
+
+That asymmetry is **deliberate, and new in NestJS 12** ([nestjs/nest#2581](https://github.com/nestjs/nest/issues/2581), and the [v12 migration guide](https://docs.nestjs.com/migration)): v11 inherited the marker and quietly resolved a genuinely missing dependency to `undefined`, which is the failure the change trades away. Re-declaring the constructor in the subclass is the documented remedy, not a workaround — `JsonApiNotFoundExceptionFilter` does exactly that, and so must any consumer subclassing a filter.
+
+The dist canary (`src/dist-smoke/`) is what caught it: the unit tests construct filters directly and never exercise Nest's injector, so they stayed green.
 
 ## Naming
 

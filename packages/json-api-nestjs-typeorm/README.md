@@ -124,6 +124,24 @@ Two details worth knowing:
 
 Nothing in the schema branch reads `design:*` metadata, so it behaves the same whether the application compiles with `tsc` or SWC, and whether or not it enables the `@nestjs/swagger` CLI plugin.
 
+## Error codes
+
+Any `HttpException` reaching the catch-all filter becomes a JSON:API error envelope. If it carries NestJS 12's `errorCode`, it lands on the `code` member — which is what JSON:API defines it for, "an application-specific error code, expressed as a string value":
+
+```ts
+throw new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWORD' });
+```
+
+```json
+{
+  "errors": [
+    { "status": "400", "code": "WEAK_PASSWORD", "title": "BadRequestException", "detail": "Password is too weak" }
+  ]
+}
+```
+
+`code` is omitted when the exception carries none. An exception whose body is already a JSON:API envelope (anything throwing `JsonApiHttpException`) passes through untouched, so it keeps whatever `code` it set.
+
 ## Reporting server errors
 
 The catch-all filter logs every `5xx` and can hand it to an error-tracking service of your choice. Provide `JSON_API_SERVER_ERROR_REPORTER` and it is called once per server error, after the log and before the envelope goes out; leave it unprovided and nothing changes.

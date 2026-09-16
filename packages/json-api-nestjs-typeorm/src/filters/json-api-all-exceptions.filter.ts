@@ -41,6 +41,22 @@ const isJsonApiErrorsResponse = (body: unknown): body is IJsonApiErrorsResponse 
 };
 
 /**
+ * The machine-readable identifier of a plain `HttpException` body, if it carries one.
+ *
+ * NestJS 12 added `errorCode` to `HttpExceptionOptions` and serializes it into the body, so `new
+ * BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWORD' })` means exactly what JSON:API's `code`
+ * member is for — "an application-specific error code, expressed as a string value". Reading it here is what keeps that
+ * feature working through this filter instead of being dropped on the way out.
+ */
+const errorCodeFromBody = (body: unknown): string | undefined => {
+  if (typeof body !== 'object' || body === null || !('errorCode' in body)) {
+    return undefined;
+  }
+
+  return typeof body.errorCode === 'string' ? body.errorCode : undefined;
+};
+
+/**
  * Best-effort human message from a plain `HttpException` body (`string` or `{ message }`).
  */
 const messageFromBody = (body: unknown): string | undefined => {
@@ -129,8 +145,11 @@ export class JsonApiAllExceptionsFilter implements ExceptionFilter {
         return body;
       }
 
+      const code = errorCodeFromBody(body);
+
       const error: IJsonApiError = {
         status: String(status),
+        ...(code ? { code } : {}),
         title: exception.name,
         detail: messageFromBody(body) ?? exception.message,
       };
