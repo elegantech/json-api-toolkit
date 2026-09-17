@@ -139,7 +139,7 @@ Both register exactly the same enhancers — the options travel through a token 
 `validation` reaches the global validation pipe, and two of its options are easy to misread:
 
 - **`errorStatus`** is the `status` member the JSON:API error objects carry, **not** the response status. A validation failure always answers HTTP 422, so setting this to anything else makes the document disagree with its own response.
-- **`transform`** decides whether the handler receives a class instance rather than a plain object. It does **not** decide whether values are converted: `@Type(() => Number)` already applies with it unset, so `page[size]=10` arrives as the number `10` either way.
+- **`transform`** decides whether the handler receives what validation produced — the DTO instance, or the schema's output. It defaults to `true`, so `instanceof` holds and methods on the DTO are callable; set it to `false` for a plain object. It does **not** decide whether values are converted: `@Type(() => Number)` applies either way, so `page[size]=10` arrives as the number `10` even with it off.
 
 Any other `ValidationPipeOptions` pass through on top.
 
