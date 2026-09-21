@@ -1,0 +1,16 @@
+{
+  "$comment": [
+    "Versions the Nest 11 leg of the compatibility matrix installs, applied by scripts/use-nest-version.mjs.",
+    "Nest 12 needs no file: that leg is the ordinary frozen-lockfile install, so the default path is exercised as shipped.",
+    "Most packages follow the Nest major, but @nestjs/mapped-types does NOT — its Nest 11 line is 2.x, which is why",
+    "this is a committed map instead of interpolating the matrix value into every package name."
+  ],
+  "devDependencies": {
+    "@nestjs/common": "^11.1.21",
+    "@nestjs/core": "^11.1.21",
+    "@nestjs/platform-express": "^11.1.21",
+    "@nestjs/testing": "^11.1.21",
+    "@nestjs/swagger": "^11.4.4",
+    "@nestjs/mapped-types": "^2.1.1"
+  }
+}

@@ -17,6 +17,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { jsonApiRawBodySchema } from '../decorators/json-api-raw-body.decorator.js';
+import { nestOlderThan } from '../test-support/nest-version.js';
 import { JsonApiValidationPipe } from './json-api-validation.pipe.js';
 
 /**
@@ -139,7 +140,7 @@ const isErrorEnvelope = (value: unknown): value is IErrorEnvelope =>
 
 const errorsOf = (body: unknown): IErrorEnvelope['errors'] => (isErrorEnvelope(body) ? body.errors : []);
 
-describe('JsonApiValidationPipe with a Standard Schema', () => {
+describe.skipIf(nestOlderThan(12))('JsonApiValidationPipe with a Standard Schema', () => {
   let app: INestApplication;
 
   let server: Server;
