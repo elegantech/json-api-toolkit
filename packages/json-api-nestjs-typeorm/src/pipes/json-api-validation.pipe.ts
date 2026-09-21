@@ -23,16 +23,25 @@ import {
 
 export interface IJsonApiValidationOptions extends ValidationPipeOptions {
   /**
-   * HTTP status emitted by the validation error envelope. Defaults to 422.
+   * The `status` member each JSON:API error object carries. Defaults to 422.
+   *
+   * **Not the response status.** A validation failure always answers HTTP 422, because the exception factory below
+   * builds an `UnprocessableEntityException` regardless. Setting this to anything else therefore makes the document
+   * disagree with the response it travels in — the spec defines `status` as "the HTTP status code applicable to this
+   * problem".
    */
   errorStatus?: HttpStatus;
 
   /**
-   * Whether the validated value replaces the request value.
+   * Whether the handler receives what validation produced. **Defaults to `true`**: the DTO instance for a class, the
+   * schema's output for a Standard Schema.
    *
-   * Inherited from `ValidationPipeOptions`, but the default differs per branch when it is left unset: `false` for a
-   * class DTO (a JSON:API document is checked, not rebuilt) and `true` for a Standard Schema, whose output — coercions,
-   * defaults, `.transform()` — is the reason to use one. Setting it explicitly governs both.
+   * It does **not** decide whether values are converted. Nest returns `classToPlain(entity)` whenever more than one
+   * `validatorOptions` key is set — always true here — so `@Type(() => Number)` applies either way and `page[size]=10`
+   * reaches a handler as the number `10` even with this off. What the default adds for a class DTO is the instance
+   * itself: `instanceof` holds, and methods declared on the DTO are callable.
+   *
+   * Set it to `false` to receive a plain object instead.
    */
   transform?: boolean;
 }
@@ -78,8 +87,14 @@ export class JsonApiValidationPipe extends ValidationPipe {
       forbidUnknownValues: false,
       validationError: { target: false, value: true },
       stopAtFirstError: false,
-      transform: false,
-      errorHttpStatusCode: HttpStatus.BAD_REQUEST,
+      // The handler receives the DTO itself, so `instanceof` holds and any method
+      // declared on it is callable. See `IJsonApiValidationOptions.transform` for
+      // what this does and does not decide.
+      transform: true,
+      // Never consulted in practice — the delegate below always builds the
+      // exception through its own `exceptionFactory`. Kept aligned with what
+      // that factory answers so the two cannot be read as disagreeing.
+      errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY,
       ...validationPipeOptions,
     };
 
@@ -89,12 +104,9 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
     this.baseOptions = merged;
 
-    // The two branches want opposite defaults. Class validation defaults to
-    // `transform: false` because a JSON:API document is checked, not rebuilt.
-    // Schema validation defaults to returning the schema's output, because that
-    // output is the point of using a schema — coercions, defaults and
-    // `.transform()` would be silently dropped otherwise. An explicit
-    // `transform` in the options still governs both.
+    // Both branches default to handing the handler what validation produced:
+    // the DTO instance for a class, the schema's output for a Standard Schema.
+    // An explicit `transform` in the options governs both.
     this.transformStandardSchemaOutput = options.transform ?? true;
   }
 
