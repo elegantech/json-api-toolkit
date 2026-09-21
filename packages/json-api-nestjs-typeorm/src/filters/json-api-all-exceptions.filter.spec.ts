@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
+import { nestOlderThan } from '../test-support/nest-version.js';
 import { JsonApiAllExceptionsFilter } from './json-api-all-exceptions.filter.js';
 
 const createContext = () => {
@@ -62,7 +63,7 @@ describe('JsonApiAllExceptionsFilter', () => {
 
   // NestJS 12 serializes `errorCode` into the exception body, which is what JSON:API's
   // `code` member means. Without this mapping the feature dies at this filter.
-  it("carries an HttpException's errorCode into the JSON:API code member", () => {
+  it.skipIf(nestOlderThan(12))("carries an HttpException's errorCode into the JSON:API code member", () => {
     const { host, json } = createContext();
 
     filter.catch(new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWORD' }), host);
