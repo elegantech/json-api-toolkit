@@ -5,7 +5,10 @@ export {
   isWithDeletedValue,
   jsonApiPointerFromPath,
   plainJsonPointerFromPath,
+  toOneRelationshipId,
 } from '@elegantech/json-api-core';
+
+export * from './assert-required-filters.js';
 
 export * from './assert-resolvable-id.js';
 

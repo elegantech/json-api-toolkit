@@ -20,7 +20,7 @@ Every sub-path is also re-exported from the package root.
 - `@elegantech/json-api-core/resource` — `JsonApiResourceMetadata`, the normalized per-resource configuration model attached by framework decorators.
 - `@elegantech/json-api-core/errors` — `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`.
 - `@elegantech/json-api-core/query` — the filter dialect: `FILTER_OPERATORS`, `FilterOp`, grammar predicates (`isValidJsonApiFilter`, `isOperatorObject`, `isPlainObject`), sparse-fieldset / filter param types.
-- `@elegantech/json-api-core/utils` — `buildMeta` (pagination meta), RFC 6901 JSON Pointer helpers, media-type check, soft-delete filter splitter.
+- `@elegantech/json-api-core/utils` — `buildMeta` (pagination meta), RFC 6901 JSON Pointer helpers, media-type check, soft-delete filter splitter, `toOneRelationshipId` (the id a to-one linkage names).
 
 Constants: `JSON_API_MEDIA_TYPE` (`application/vnd.api+json`), `DEFAULT_PAGE_SIZE`, and JSON:API version constants (`JsonApiVersion`, `JSON_API_VERSION_DEFAULT` = `1.1`).
 
@@ -36,6 +36,8 @@ The JSON:API specification deliberately leaves filtering strategies to implement
 ?filter[tags][$arrayContains]=a,b     # Postgres array columns
 ?filter[data][$valueInAnyKeyIlike]=x  # Postgres jsonb dictionaries
 ```
+
+Every condition in a group must hold, including several on the same field: `?filter[age][$gte]=18&filter[age][$lte]=65` is a range, and a contradictory pair matches nothing. `$or` is the only way to make conditions alternatives.
 
 Operators: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$like`, `$ilike`, `$in`, `$between`, `$isnull`, `$arrayContains`, `$arrayOverlap`, `$valueInAnyKeyEq`, `$valueInAnyKeyLike`, `$valueInAnyKeyIlike`.
 

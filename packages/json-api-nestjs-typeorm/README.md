@@ -75,7 +75,7 @@ Out of the box per resource: `filter` (full `$` operator dialect, nested relatio
 
 Invalid input never reaches the database as a 500: unknown fields/relations → 400, operator/column-type mismatches and malformed UUIDs → 422, wrong media type → 415 — always as JSON:API error envelopes.
 
-Four guards worth knowing about, because they decide a status code you would otherwise get as a 500 — or as a `200` that reads as if the write had been applied in full:
+Five guards worth knowing about, because they decide a status code you would otherwise get as a 500 — or as a `200` that reads as if the write had been applied in full:
 
 - **A member the write document does not declare answers 422.** `JsonApiValidationPipe` validates with `forbidNonWhitelisted`, so an attribute or relationship outside the generated create/update document is _refused_ — code `whitelistValidation`, the member itself in `source.pointer` — instead of being stripped from the body behind a `200`. Nothing of such a request is applied. The exception is what JSON:API permits and this layer ignores: `meta` and `links` on the document, the resource object and each relationship, plus a top-level `jsonapi`, are tolerated and discarded (declared per object with `allowJsonApiMembers`), so a client can send back a document it just read.
 - **What a client may write is declared once, per property.** The create document, the update document and the served resource object are generated separately, and an attribute reaches each one only if it is respectively creatable, updatable or readable. TypeORM supplies the defaults, so most resources annotate nothing: `@CreateDateColumn` / `@UpdateDateColumn` / `@DeleteDateColumn` / `@VersionColumn` are never writable, and a column declared non-updatable is settable on create then immutable. `@JsonApiResourceField()` (from `/decorators`) declares the rest, colocated on the property — `{ hidden: true }` keeps it out of responses while it stays writable (documented `writeOnly`), `{ readOnly: true }` keeps it out of both write documents (documented `readOnly`), `{ readOnly: 'onUpdate' }` accepts it on `POST` and refuses it on `PATCH`, `{ filterable: false }` refuses it in `filter[...]` and `{ sortable: false }` in `sort` — and they combine (`{ hidden: true, readOnly: 'onUpdate' }` is a write-once secret). Every member only ever restricts, so a declaration can narrow what the ORM allows and never widen it. One declaration drives every surface: the three documents, the serializer (a `hidden` attribute is not emitted), the `fields` / `sort` enums and the `filter` documentation, and the query layer itself — filtering or sorting on a field the resource refuses is a **400**, like a field it does not have. Together with the whitelist above, sending a read-only attribute is a **422** naming it, not a value quietly dropped behind a `200`.
@@ -85,7 +85,38 @@ Four guards worth knowing about, because they decide a status code you would oth
   > **TypeORM gotcha.** `update: false` lives on `ColumnOptions`, which only the options-object form of `@Column` reaches. Write `@Column({ type: 'uuid', update: false })`; `@Column('uuid', { update: false })` types its second argument as the narrower `ColumnCommonOptions`, which has no `update` — TypeScript rejects the call rather than letting the flag through.
 
 - **`null` on a `NOT NULL` attribute answers 422.** An entity marks an attribute `@IsOptional()` so it can be _omitted_ from a `PATCH`; class-validator reads that as "skip every validator on `null` **or** `undefined`", which used to let an explicit `null` reach the database constraint. The generated create/update DTOs narrow that condition to `undefined` for every attribute backed by a real, non-nullable column: omitting the attribute still works exactly as before, sending `"attr": null` is now a validation error. A `nullable` column keeps accepting `null`, and no entity-side annotation is needed.
+- **A relationship the document requires answers 422 when it is missing.** Relationships are optional in a generated write document — a nested route takes the parent from its path — so requiring one is opt-in: `getJsonApiCreateDto(Entity, { requiredRelationships: ['profile'] })`. The pipe then refuses a document that omits it (`/data/relationships/profile`), or that has no `relationships` object at all (`/data/relationships`), and a required to-one must name a resource — `{ "data": null }` is refused at `/data/relationships/profile/data`. The schema marks both as required. A key the document does not declare — misspelled, excluded, or not writable on that operation — throws when the document is built, instead of leaving a requirement nothing enforces.
 - **`assertResolvableId(Entity, id)`** (exported from `/utils`) refuses — as a 404 — an id the entity's `uuid` primary key could never hold. `CrudServiceBase` already applies it to the resource's own id on every id-addressed operation; call it yourself when a service takes an id from the route and looks up **another** entity with it (a nested create resolving its parent), so a malformed path id is _not found_ instead of aborting the statement in Postgres.
+
+## Scoping collections
+
+A collection is sometimes only meaningful scoped: the records of one profile, the versions of one lineage. The nested route that says so in its path (`GET /profiles/:profile/logs`) often has a flat twin (`GET /logs`) where the same scope travels in the filter — and nothing makes the client send it, so the flat twin silently means "everyone's".
+
+`assertRequiredFilters` (from `/utils`) makes the route demand it, and hands back the value it demanded:
+
+```ts
+@JsonApiFetchResourceCollection(Log)
+findAll(@JsonApiCollectionQueryParams(Log) query: JsonApiQueryParamsDto) {
+  const { 'profile.id': profileId } = assertRequiredFilters(query.filter, ['profile.id']);
+
+  return this.logsService.findAllForProfile(profileId, { queryParams: query });
+}
+```
+
+Each path must be pinned to one value — a bare value or an `$eq`, spelled `filter[profile][id]` or `filter[profile.id]`. `$in`, ranges and conditions inside an `$or` group do not count, since they may match more than one thing. Otherwise the answer is one error per missing path, code `json-api/REQUIRED_FILTER`, with `source.parameter` naming it. The status is `400` by default. Pass `{ status: HttpStatus.FORBIDDEN }` where the filter is what scopes the collection to the caller, because there its absence is not a malformed request but one this caller may not make.
+
+Where the bound does not come from the request at all, the service declares it once. Override `collectionScope()` on `CrudServiceBase`, and every row `findAll` returns must meet that condition:
+
+```ts
+@Injectable()
+export class StaffService extends CrudServiceBase<User> {
+  protected override collectionScope(): FindOptionsWhere<User> {
+    return { kind: 'staff' };
+  }
+}
+```
+
+The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. Single-row reads are not scoped, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
 
 ## Validation
 

@@ -63,6 +63,21 @@ describe('ApiOperationExtras', () => {
     expect(operation.description).toContain('> **Deprecated.**');
   });
 
+  // `buildAlert` opens with its own paragraph break, which must not add a second one.
+  it('joins an alert description with exactly one blank line', () => {
+    class TestController {
+      @ApiOperationExtras({ description: buildAlert('tip', 'Use the canonical route.', 'Canonical route') })
+      @ApiOperation({ description: 'Base.' })
+      handler(): void {
+        // Intentionally empty — only the decorator metadata matters.
+      }
+    }
+
+    const operation = readOperation(TestController.prototype, 'handler');
+
+    expect(operation.description).toBe('Base.\n\n> [!tip]\n> **Canonical route.**\n> Use the canonical route.');
+  });
+
   it('works without a pre-existing ApiOperation', () => {
     class TestController {
       @ApiOperationExtras({ temporal: true })

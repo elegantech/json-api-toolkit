@@ -31,6 +31,7 @@ import { getJsonApiResourceObjectDto } from '#/dto/json-api-dto-factory.js';
 import { isTypeOrmEntityClass } from '#/entity/entity-introspection.js';
 import { getJsonApiResourceMetadata, getJsonApiResourceType } from '#/utils/json-api-resource-type.js';
 
+import { buildAlert } from './api-operation-extras.decorator.js';
 import { buildJsonApiQueryParamsDecorators } from './json-api-query-params.helper.js';
 import { jsonApiErrorsResponseReference } from './json-api-swagger.helpers.js';
 
@@ -271,24 +272,101 @@ export const buildJsonApiRouteFromChain = (
 const TAG_SEPARATOR = ' » ';
 
 /**
- * Derives the OpenAPI tag for a route so controllers need no `@ApiTags`: a single resource gets its humanized resource
- * type ("Customer Coaches"); a chained (nested) route gets the humanized segments joined by the breadcrumb ("Customer
- * Profiles » Measurements"), honouring each chain item's `pathSegment` override (so the short relation segment wins
- * over the full child resource type). The tag is applied **additively** via `@ApiTags`, so a route's own
+ * Derives the OpenAPI tags for a route so controllers need no `@ApiTags`. A single resource gets its humanized resource
+ * type ("Customer Coaches"). A chained (nested) route gets two: the humanized segments joined by the breadcrumb
+ * ("Customer Profiles » Measurements"), and the child resource's own label ("Customer Profile Measurements") — without
+ * the second, whoever looks for how to create a resource under its own tag does not find a create that only exists
+ * nested under its parent. The breadcrumb honours each chain item's `pathSegment` override, so the short relation
+ * segment wins over the full child resource type. Tags are applied **additively** via `@ApiTags`, so a route's own
  * `@ApiTags(...)` still layers extra tags on top.
  */
-const resolveOperationTag = (entity: ResourceClass, chain: JsonApiRouteChainItem[] | null): string => {
+const resolveOperationTags = (entity: ResourceClass, chain: JsonApiRouteChainItem[] | null): string[] => {
+  const ownTag = humanizeSegment(getJsonApiResourceType(entity));
+
   if (!chain) {
-    return humanizeSegment(getJsonApiResourceType(entity));
+    return [ownTag];
   }
 
-  return chain
+  const breadcrumb = chain
     .map((item) => {
       const { segment, options } = resolveChainItem(item);
 
       return humanizeSegment(options?.pathSegment ?? segment);
     })
     .join(TAG_SEPARATOR);
+
+  return breadcrumb === ownTag ? [ownTag] : [breadcrumb, ownTag];
+};
+
+/**
+ * The resource a nested route hangs off — the last entity of the chain before the terminal one — and the path param
+ * that names it: the one its `pathSegment` embeds, as {@link buildJsonApiRouteFromChain} keeps it, or else the derived
+ * one. `undefined` for a chain with no entity before the terminal.
+ */
+const resolveParentDescriptor = (
+  chain: JsonApiRouteChainItem[]
+): { resourceType: string; paramName: string | null } | undefined => {
+  for (let index = chain.length - 2; index >= 0; index -= 1) {
+    const { segment, entity, options } = resolveChainItem(chain[index]);
+
+    if (!entity) {
+      continue;
+    }
+
+    const resourceType = getJsonApiResourceType(entity);
+
+    const embeddedParam = [...(options?.pathSegment ?? segment).matchAll(/:([A-Za-z0-9_]+)/g)].at(-1)?.[1];
+
+    return { resourceType, paramName: embeddedParam ?? resolveParamName(options, resourceType) };
+  }
+
+  return undefined;
+};
+
+/**
+ * The note a nested route's description ends with: which parent resource it hangs off and where that parent comes from.
+ * Without it the nested create and a flat one read exactly alike, although the parent travels in the URL in one and in
+ * the document in the other. It is an alert block (`> [!note]`), the format the docs UI already renders for the
+ * lifecycle alerts, so it stands apart from the generic description of the verb.
+ *
+ * It deliberately does not call the route an alias of a flat one: whether a sibling route is registered is unknown
+ * here, and a nested create is often the only way to create the resource. Where the sibling does exist, the route says
+ * so itself with `@ApiOperationExtras`.
+ */
+const resolveNestingNote = (
+  kind: JsonApiCrudOperation,
+  resourceType: string,
+  chain: JsonApiRouteChainItem[] | null
+): string => {
+  const parent = chain ? resolveParentDescriptor(chain) : undefined;
+
+  if (!parent) {
+    return '';
+  }
+
+  const parentReference =
+    parent.paramName === null
+      ? `\`${parent.resourceType}\` resource of the path`
+      : `\`${parent.resourceType}\` resource named by \`:${parent.paramName}\` in the path`;
+
+  if (kind === 'fetchCollection') {
+    return buildAlert(
+      'note',
+      `Scoped to the parent ${parentReference} — only the \`${resourceType}\` related to it are returned.`,
+      'Nested route'
+    );
+  }
+
+  if (kind === 'create') {
+    return buildAlert(
+      'note',
+      `The new \`${resourceType}\` is related to the parent ${parentReference}, so the parent comes from the URL ` +
+        "instead of the document's `relationships`.",
+      'Nested route'
+    );
+  }
+
+  return '';
 };
 
 const operationMetadata = (operation: JsonApiOperation): MethodDecorator =>
@@ -306,14 +384,18 @@ type JsonApiCrudOperation = Extract<
  * details (and lifecycle alerts) to the normalized text; a hand-written `@ApiOperation` replaces the whole operation
  * (last write wins).
  *
- * The route is also tagged via `@ApiTags(tag)` — `tag` defaults to the single resource's derived label, callers pass a
- * breadcrumb for nested routes. Tags are additive, so a controller/route may layer extra `@ApiTags(...)` on top.
+ * A nested route — one given its `chain` — also ends its description with the note {@link resolveNestingNote} builds,
+ * naming the parent it hangs off.
+ *
+ * The route is also tagged via `@ApiTags(...)` with {@link resolveOperationTags}: a top-level route carries its
+ * resource's derived label, a nested one the breadcrumb and that same label. Tags are additive, so a controller/route
+ * may layer extra `@ApiTags(...)` on top.
  */
 const documentOperation = (
   entity: ResourceClass,
   kind: JsonApiCrudOperation,
   path: string,
-  tag: string = resolveOperationTag(entity, null)
+  chain: JsonApiRouteChainItem[] | null = null
 ): MethodDecorator[] => {
   const resourceType = getJsonApiResourceType(entity);
 
@@ -338,7 +420,10 @@ const documentOperation = (
       '`Prefer: return=representation` returns the restored resource.',
   };
 
-  const decorators: MethodDecorator[] = [ApiTags(tag), ApiOperation({ description: descriptions[kind] })];
+  const decorators: MethodDecorator[] = [
+    ApiTags(...resolveOperationTags(entity, chain)),
+    ApiOperation({ description: `${descriptions[kind]}${resolveNestingNote(kind, resourceType, chain)}` }),
+  ];
 
   const idType = getJsonApiResourceMetadata(entity)?.idPropertyType ?? 'string';
 
@@ -440,7 +525,7 @@ export function JsonApiFetchResourceCollection(
   return applyDecorators(
     Get(path),
     operationMetadata('fetchCollection'),
-    ...documentOperation(entity, 'fetchCollection', path, resolveOperationTag(entity, chain)),
+    ...documentOperation(entity, 'fetchCollection', path, chain),
     documentAcceptHeader(),
     ...collectionResponses(entity),
     ...commonErrorResponses(),
@@ -618,7 +703,7 @@ export function JsonApiCreateResource(
   return applyDecorators(
     Post(path),
     operationMetadata('create'),
-    ...documentOperation(entity, 'create', path, resolveOperationTag(entity, chain)),
+    ...documentOperation(entity, 'create', path, chain),
     documentAcceptHeader(),
     documentPreferHeader('representation'),
     documentMinimalResponse(),

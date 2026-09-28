@@ -1,12 +1,15 @@
 import { HttpException } from '@nestjs/common';
 import {
+  And,
   ArrayContains,
   ArrayOverlap,
   Between,
   Column,
+  Equal,
   ILike,
   In,
   IsNull,
+  LessThanOrEqual,
   Like,
   ManyToOne,
   MoreThanOrEqual,
@@ -197,6 +200,50 @@ describe('buildWhere', () => {
 
   it('nests relation filters', () => {
     expect(buildWhere({ author: { name: 'Jane' } }, TestPost)).toEqual([{ author: { name: 'Jane' } }]);
+  });
+
+  // Every condition the client sends is part of the filter, so all the ones on
+  // one field have to hold. Keeping only the last one used to answer rows the
+  // client had excluded.
+  describe('several conditions on one field', () => {
+    it('keeps every operator, AND-ed', () => {
+      expect(buildWhere({ views: { $gte: '18', $lte: '65' } }, TestPost)).toEqual([
+        { views: And(MoreThanOrEqual(18), LessThanOrEqual(65)) },
+      ]);
+    });
+
+    // No row can match, and that is the correct answer to this filter.
+    it('keeps contradictory operators too', () => {
+      expect(buildWhere({ views: { $gte: '65', $lte: '18' } }, TestPost)).toEqual([
+        { views: And(MoreThanOrEqual(65), LessThanOrEqual(18)) },
+      ]);
+    });
+
+    it('extends one And instead of nesting them', () => {
+      expect(buildWhere({ views: { $gte: '1', $lte: '9', $ne: '5' } }, TestPost)).toEqual([
+        { views: And(MoreThanOrEqual(1), LessThanOrEqual(9), Not(5)) },
+      ]);
+    });
+
+    it('keeps a field spelled both nested and dotted', () => {
+      expect(buildWhere({ author: { name: 'Jane' }, 'author.name': { $ne: 'John' } }, TestPost)).toEqual([
+        { author: { name: And(Equal('Jane'), Not('John')) } },
+      ]);
+    });
+
+    // `$isnull` is how the dialect matches NULL, so it combines like any other operator.
+    it('combines $isnull with the other operators of the field', () => {
+      expect(buildWhere({ title: { $isnull: 'false', $ne: 'Draft' } }, TestPost)).toEqual([
+        { title: And(Not(IsNull()), Not('Draft')) },
+      ]);
+    });
+
+    it('applies within each $or group', () => {
+      expect(buildWhere({ $or: [{ views: { $gte: '1', $lte: '9' } }, { title: 'x' }] }, TestPost)).toEqual([
+        { views: And(MoreThanOrEqual(1), LessThanOrEqual(9)) },
+        { title: 'x' },
+      ]);
+    });
   });
 
   it('turns $or groups into top-level OR entries without an empty base', () => {

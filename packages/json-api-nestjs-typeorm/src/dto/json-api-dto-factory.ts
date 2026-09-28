@@ -77,6 +77,23 @@ export interface IJsonApiDtoOptions {
    */
   relationshipsExclude?: string[];
   /**
+   * Relationship keys the write document **requires**. Omitting one answers 422 with the member in `source.pointer`
+   * (`/data/relationships/<key>`) — and so does omitting the whole `relationships` object, which becomes required too:
+   * without it there is nothing to check the members against. A required to-one relationship must also name a resource:
+   * `{ data: null }` is refused at `…/<key>/data`. The schema documents each of them as required.
+   *
+   * Opt-in because requiredness cannot be inferred from the foreign key: a `NOT NULL` relation may still be omitted
+   * when the server supplies it — from the path of a nested route, say. Who provides the value decides, and only the
+   * caller knows that.
+   *
+   * Each key must be a relationship this document declares: a relation of the entity kept by `relationships` /
+   * `relationshipsExclude` and writable on this operation per `@JsonApiResourceField`, or a key of `relationshipsMap`.
+   * Naming any other throws when the document is built, instead of leaving a requirement nothing enforces. With
+   * `relationshipsMap` the mapped class is the relationship's whole schema, so a required key only has to be present:
+   * whether its `data` may be `null` is up to that class.
+   */
+  requiredRelationships?: string[];
+  /**
    * Provide a fixed relationships map instead of deriving from TypeORM.
    */
   relationshipsMap?: JsonApiRelationshipsMap;
@@ -229,11 +246,19 @@ const buildDocumentSchemas = (
 ): { DataDto: typeof JsonApiResourceIdentifierDto; extraModels: ClassType<unknown>[] } => {
   const AttributesDto = buildAttributesDto(entity, options, nameSeed, kind);
 
-  const { RelationshipsDto, extraModels: relationshipModels } = options.relationshipsMap
-    ? buildRelationshipsDtoFromMap(options.relationshipsMap, nameSeed)
-    : buildRelationshipsDto(entity, options, nameSeed, kind);
+  const required = new Set(options.requiredRelationships);
 
-  const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed);
+  const {
+    RelationshipsDto,
+    extraModels: relationshipModels,
+    declared,
+  } = options.relationshipsMap
+    ? buildRelationshipsDtoFromMap(options.relationshipsMap, nameSeed, required)
+    : buildRelationshipsDto(entity, options, nameSeed, kind, required);
+
+  assertRequiredRelationshipsDeclared(entity, kind, required, declared);
+
+  const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed, required.size > 0);
 
   return {
     DataDto,
@@ -302,6 +327,44 @@ const nestedOmittableNeverNull = (
   Nested(TargetClass)(prototype, propertyName);
 
   ApiProperty({ required: false, type: (): unknown => TargetClass })(prototype, propertyName);
+};
+
+/**
+ * The required counterpart of {@link nestedOmittableNeverNull}: `@IsDefined()` where that one has the `@ValidateIf`, so
+ * omitting the member fails validation, and `required` in the schema. `@IsDefined()` refuses `null` as well — a member
+ * the document requires can be neither left out nor sent empty.
+ */
+const nestedRequired = (
+  TargetClass: ClassType<Record<string, unknown>>,
+  prototype: object,
+  propertyName: string
+): void => {
+  Nested(TargetClass, { required: true })(prototype, propertyName);
+};
+
+/**
+ * Fails the build of a document whose `requiredRelationships` names a relationship it does not declare. Such a key
+ * would otherwise be dropped in silence, and the requirement with it — while still making the `relationships` object
+ * mandatory, for a member that is not there.
+ */
+const assertRequiredRelationshipsDeclared = (
+  entity: ClassType<object>,
+  kind: JsonApiDocumentKind,
+  required: ReadonlySet<string>,
+  declared: ReadonlySet<string>
+): void => {
+  const undeclared = [...required].filter((key) => !declared.has(key));
+
+  if (undeclared.length === 0) {
+    return;
+  }
+
+  throw new Error(
+    `The ${kind} document of ${entity.name} requires ${undeclared.map((key) => `"${key}"`).join(', ')}, which it ` +
+      'does not declare. A required relationship must be a relation of the entity kept by `relationships` / ' +
+      '`relationshipsExclude` and writable on this operation per `@JsonApiResourceField`, or a key of ' +
+      '`relationshipsMap`.'
+  );
 };
 
 /**
@@ -507,6 +570,16 @@ const buildAttributesDto = (
 // ---------------------------------------------------------------------------
 
 /**
+ * What a relationships builder hands back: the schema, the models it references, and the keys it declared — the set
+ * `requiredRelationships` is checked against.
+ */
+interface IRelationshipsDtoBuild {
+  RelationshipsDto: ClassType<Record<string, unknown>>;
+  extraModels: ClassType<unknown>[];
+  declared: ReadonlySet<string>;
+}
+
+/**
  * The relationships half of one document. Like {@link buildAttributesDto} it consults `kind`: a relation is declared
  * only where its access allows it — readable on the served resource object, creatable on `POST`, updatable on `PATCH`.
  *
@@ -517,8 +590,9 @@ const buildRelationshipsDto = (
   entity: ClassType<object>,
   options: IJsonApiDtoOptions,
   nameSeed: string,
-  kind: JsonApiDocumentKind
-): { RelationshipsDto: ClassType<Record<string, unknown>>; extraModels: ClassType<unknown>[] } => {
+  kind: JsonApiDocumentKind,
+  required: ReadonlySet<string>
+): IRelationshipsDtoBuild => {
   class RelationshipsDto {}
 
   // Presence, not length — same reading as the attributes whitelist above.
@@ -563,18 +637,20 @@ const buildRelationshipsDto = (
 
     const isToMany = relation.relationType === 'one-to-many' || relation.relationType === 'many-to-many';
 
-    const relationshipDto = getRelationshipDto(target, identifierDto, isToMany);
+    const isRequired = required.has(relation.propertyName);
+
+    const relationshipDto = getRelationshipDto(target, identifierDto, isToMany, isRequired);
 
     extraModels.push(relationshipDto);
 
-    nestedOmittableNeverNull(
+    (isRequired ? nestedRequired : nestedOmittableNeverNull)(
       relationshipDto as unknown as ClassType<Record<string, unknown>>,
       RelationshipsDto.prototype,
       relation.propertyName
     );
 
     relationshipMetadata[relation.propertyName] = {
-      required: false,
+      required: isRequired,
       type: (): unknown => relationshipDto,
     };
   }
@@ -588,13 +664,18 @@ const buildRelationshipsDto = (
 
   setClassName(RelationshipsDto, `${nameSeed}RelationshipsDto`);
 
-  return { RelationshipsDto: RelationshipsDto as unknown as ClassType<Record<string, unknown>>, extraModels };
+  return {
+    RelationshipsDto: RelationshipsDto as unknown as ClassType<Record<string, unknown>>,
+    extraModels,
+    declared: new Set(Object.keys(relationshipMetadata)),
+  };
 };
 
 const buildRelationshipsDtoFromMap = (
   relationshipsMap: JsonApiRelationshipsMap,
-  nameSeed: string
-): { RelationshipsDto: ClassType<Record<string, unknown>>; extraModels: ClassType<unknown>[] } => {
+  nameSeed: string,
+  required: ReadonlySet<string>
+): IRelationshipsDtoBuild => {
   class RelationshipsDto {}
 
   const extraModels: ClassType<unknown>[] = [];
@@ -604,14 +685,16 @@ const buildRelationshipsDtoFromMap = (
   for (const [relationKey, relationshipDto] of Object.entries(relationshipsMap)) {
     extraModels.push(relationshipDto);
 
-    nestedOmittableNeverNull(
+    const isRequired = required.has(relationKey);
+
+    (isRequired ? nestedRequired : nestedOmittableNeverNull)(
       relationshipDto as ClassType<Record<string, unknown>>,
       RelationshipsDto.prototype,
       relationKey
     );
 
     relationshipMetadata[relationKey] = {
-      required: false,
+      required: isRequired,
       type: (): unknown => relationshipDto,
     };
   }
@@ -625,15 +708,27 @@ const buildRelationshipsDtoFromMap = (
 
   setClassName(RelationshipsDto, `${nameSeed}RelationshipsDto`);
 
-  return { RelationshipsDto: RelationshipsDto as unknown as ClassType<Record<string, unknown>>, extraModels };
+  return {
+    RelationshipsDto: RelationshipsDto as unknown as ClassType<Record<string, unknown>>,
+    extraModels,
+    declared: new Set(Object.keys(relationshipMetadata)),
+  };
 };
 
+/**
+ * The relationship schema for one relation target, cached per target and shape. A **required** to-one relationship has
+ * a shape of its own, whose linkage cannot be `null`; a to-many one keeps the common shape, since an empty array is
+ * still a value the client chose to send.
+ */
 const getRelationshipDto = (
   entity: ClassType<object>,
   identifierDto: typeof JsonApiResourceIdentifierDto,
-  isToMany: boolean
+  isToMany: boolean,
+  isRequired: boolean
 ): ClassType<unknown> => {
-  const key = `${entity.name}:${isToMany ? 'toMany' : 'toOne'}`;
+  const shape = isToMany ? 'toMany' : isRequired ? 'toOneRequired' : 'toOne';
+
+  const key = `${entity.name}:${shape}`;
 
   const cached = relationshipRegistry.get(key);
 
@@ -641,7 +736,9 @@ const getRelationshipDto = (
     return cached;
   }
 
-  const dto = isToMany ? buildToManyRelationshipDtoClass(identifierDto) : buildToOneRelationshipDtoClass(identifierDto);
+  const dto = isToMany
+    ? buildToManyRelationshipDtoClass(identifierDto)
+    : buildToOneRelationshipDtoClass(identifierDto, { nullable: !isRequired });
 
   relationshipRegistry.set(key, dto);
 
@@ -656,7 +753,8 @@ const buildDataDto = (
   entity: ClassType<object>,
   AttributesDto: ClassType<Record<string, unknown>>,
   RelationshipsDto: ClassType<Record<string, unknown>>,
-  nameSeed: string
+  nameSeed: string,
+  relationshipsRequired: boolean
 ): typeof JsonApiResourceIdentifierDto => {
   const ResourceIdentifierDto = getJsonApiResourceIdentifierDto(entity);
 
@@ -678,8 +776,15 @@ const buildDataDto = (
     nestedOmittableNeverNull(AttributesDto, DataDto.prototype, 'attributes');
   }
 
+  // A required member makes its container required too: a document without
+  // `relationships` never reaches the validation of the members inside it, so
+  // the omission would pass unnoticed.
   if (hasRelationships) {
-    nestedOmittableNeverNull(RelationshipsDto, DataDto.prototype, 'relationships');
+    (relationshipsRequired ? nestedRequired : nestedOmittableNeverNull)(
+      RelationshipsDto,
+      DataDto.prototype,
+      'relationships'
+    );
   }
 
   allowJsonApiMembers(DataDto.prototype, RESOURCE_OBJECT_MEMBERS);
