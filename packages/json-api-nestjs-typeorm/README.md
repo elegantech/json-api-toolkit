@@ -88,6 +88,23 @@ Five guards worth knowing about, because they decide a status code you would oth
 - **A relationship the document requires answers 422 when it is missing.** Relationships are optional in a generated write document — a nested route takes the parent from its path — so requiring one is opt-in: `getJsonApiCreateDto(Entity, { requiredRelationships: ['profile'] })`. The pipe then refuses a document that omits it (`/data/relationships/profile`), or that has no `relationships` object at all (`/data/relationships`), and a required to-one must name a resource — `{ "data": null }` is refused at `/data/relationships/profile/data`. The schema marks both as required. A key the document does not declare — misspelled, excluded, or not writable on that operation — throws when the document is built, instead of leaving a requirement nothing enforces.
 - **`assertResolvableId(Entity, id)`** (exported from `/utils`) refuses — as a 404 — an id the entity's `uuid` primary key could never hold. `CrudServiceBase` already applies it to the resource's own id on every id-addressed operation; call it yourself when a service takes an id from the route and looks up **another** entity with it (a nested create resolving its parent), so a malformed path id is _not found_ instead of aborting the statement in Postgres.
 
+## Scoping collections
+
+A collection is sometimes only meaningful scoped: the records of one profile, the versions of one lineage. The nested route that says so in its path (`GET /profiles/:profile/logs`) often has a flat twin (`GET /logs`) where the same scope travels in the filter — and nothing makes the client send it, so the flat twin silently means "everyone's".
+
+`assertRequiredFilters` (from `/utils`) makes the route demand it, and hands back the value it demanded:
+
+```ts
+@JsonApiFetchResourceCollection(Log)
+findAll(@JsonApiCollectionQueryParams(Log) query: JsonApiQueryParamsDto) {
+  const { 'profile.id': profileId } = assertRequiredFilters(query.filter, ['profile.id']);
+
+  return this.logsService.findAllForProfile(profileId, { queryParams: query });
+}
+```
+
+Each path must be pinned to one value — a bare value or an `$eq`, spelled `filter[profile][id]` or `filter[profile.id]`. `$in`, ranges and conditions inside an `$or` group do not count, since they may match more than one thing. Otherwise the answer is one error per missing path, code `json-api/REQUIRED_FILTER`, with `source.parameter` naming it. The status is `400` by default. Pass `{ status: HttpStatus.FORBIDDEN }` where the filter is what scopes the collection to the caller, because there its absence is not a malformed request but one this caller may not make.
+
 ## Validation
 
 Request bodies and query parameters are validated by `JsonApiValidationPipe`, registered globally by `JsonApiModule`. It takes two kinds of contract and reports both through the same JSON:API error envelope — status `422`, one error per failure, the offending member in `source.pointer` (bodies) or `source.parameter` (query and path).

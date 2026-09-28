@@ -8,6 +8,13 @@ export const JSON_API_ERROR_CODES = {
    * DTO applies to a `NOT NULL` column: refuse the null here rather than let it reach the constraint as a `500`.
    */
   REQUIRED_RELATIONSHIP: 'json-api/REQUIRED_RELATIONSHIP',
+
+  /**
+   * A collection was queried without a `filter[...]` the route requires (`assertRequiredFilters`); `source.parameter`
+   * names it. Usually `400`; `403` where that filter is what scopes the collection to the caller, since there its
+   * absence is not a malformed request but one this caller may not make.
+   */
+  REQUIRED_FILTER: 'json-api/REQUIRED_FILTER',
 } as const;
 
 export type JsonApiErrorCode = (typeof JSON_API_ERROR_CODES)[keyof typeof JSON_API_ERROR_CODES];
