@@ -17,6 +17,7 @@ import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { buildFindManyOptions, buildFindOneOptions } from '#/query/json-api-query-params-to-typeorm.js';
+import { scopeWhere } from '#/query/scope-where.js';
 import { assertResolvableId } from '#/utils/assert-resolvable-id.js';
 import {
   buildMeta,
@@ -138,6 +139,19 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     // Override in subclasses.
   }
 
+  /**
+   * A condition every row of the collection ({@link findAll}) must meet, whatever the client filters. It is AND-ed into
+   * each branch of the filter's `where` ({@link scopeWhere}), so a client `$or` cannot reach past it, and a client
+   * condition on the same field narrows it further instead of replacing it. `undefined` (the default) means no scope.
+   *
+   * Single-row reads are not scoped: a resource whose collection is narrower than what an id may address (the listing
+   * shows one kind of account, any account is fetchable by whoever may see it) keeps that rule where the id is
+   * resolved.
+   */
+  protected collectionScope(): FindOptionsWhere<TEntity> | undefined {
+    return undefined;
+  }
+
   async findAll(options: IServiceOperationOptions = {}): Promise<IFindAllResponse<TEntity>> {
     const params: JsonApiQueryParamsDto = this.normalizeQueryParams(options.queryParams ?? {});
 
@@ -154,6 +168,12 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     }
 
     const findOptions: FindManyOptions<TEntity> = buildFindManyOptions(this.entityClass, effectiveParams);
+
+    const scope = this.collectionScope();
+
+    if (scope !== undefined) {
+      findOptions.where = scopeWhere(findOptions.where, scope);
+    }
 
     if (withDeleted && this.supportsSoftDelete()) {
       findOptions.withDeleted = true;

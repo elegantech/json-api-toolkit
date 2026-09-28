@@ -105,6 +105,19 @@ findAll(@JsonApiCollectionQueryParams(Log) query: JsonApiQueryParamsDto) {
 
 Each path must be pinned to one value — a bare value or an `$eq`, spelled `filter[profile][id]` or `filter[profile.id]`. `$in`, ranges and conditions inside an `$or` group do not count, since they may match more than one thing. Otherwise the answer is one error per missing path, code `json-api/REQUIRED_FILTER`, with `source.parameter` naming it. The status is `400` by default. Pass `{ status: HttpStatus.FORBIDDEN }` where the filter is what scopes the collection to the caller, because there its absence is not a malformed request but one this caller may not make.
 
+Where the bound does not come from the request at all, the service declares it once. Override `collectionScope()` on `CrudServiceBase`, and every row `findAll` returns must meet that condition:
+
+```ts
+@Injectable()
+export class StaffService extends CrudServiceBase<User> {
+  protected override collectionScope(): FindOptionsWhere<User> {
+    return { kind: 'staff' };
+  }
+}
+```
+
+The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. Single-row reads are not scoped, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
+
 ## Validation
 
 Request bodies and query parameters are validated by `JsonApiValidationPipe`, registered globally by `JsonApiModule`. It takes two kinds of contract and reports both through the same JSON:API error envelope — status `422`, one error per failure, the offending member in `source.pointer` (bodies) or `source.parameter` (query and path).

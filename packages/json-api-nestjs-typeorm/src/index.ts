@@ -23,7 +23,7 @@
  * | `/guards`       | `JsonApiIncomingHeadersGuard`                                                                                                                                  |
  * | `/interceptors` | `JsonApiInterceptor`                                                                                                                                           |
  * | `/pipes`        | `JsonApiValidationPipe`                                                                                                                                        |
- * | `/query`        | `buildFindManyOptions`, `buildFindOneOptions`                                                                                                                  |
+ * | `/query`        | `buildFindManyOptions`, `buildFindOneOptions`, `scopeWhere`                                                                                                    |
  * | `/validators`   | `IncludesJsonApiMediaType`, `includesJsonApiMediaType`                                                                                                         |
  */
 
