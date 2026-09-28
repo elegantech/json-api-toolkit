@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { DECORATORS } from '@nestjs/swagger';
 import {
   getMetadataStorage,
   IsBoolean,
@@ -141,6 +142,7 @@ const openApiKeys = (dto: ClassType<unknown>): string[] => {
 };
 
 interface IOpenApiProperty {
+  required?: boolean;
   readOnly?: boolean;
   writeOnly?: boolean;
   type?: () => unknown;
@@ -613,5 +615,75 @@ describe('the `null` hardening still matches class-validator metadata', () => {
     const condition = conditionalCondition(AttributesDto, 'note');
 
     expect(condition?.(EXPLICIT_NULL, EXPLICIT_NULL.note)).toBe(false);
+  });
+});
+
+/**
+ * What `@ApiProperty` recorded for `key` — the source Swagger reads for the classes the factory decorates rather than
+ * describing through the metadata factory (the data object, the relationship shapes).
+ */
+const modelProperty = (dto: ClassType<unknown>, key: string): { required?: boolean; nullable?: boolean } | undefined =>
+  Reflect.getMetadata(DECORATORS.API_MODEL_PROPERTIES, dto.prototype as object, key) as
+    | { required?: boolean; nullable?: boolean }
+    | undefined;
+
+describe('required relationships', () => {
+  it('documents the relationship and its container as required', () => {
+    const create = getJsonApiCreateDto(Gadget, { requiredRelationships: ['gizmo'] });
+
+    expect(openApiProperty(documentSchema(create, 'RelationshipsDto'), 'gizmo')?.required).toBe(true);
+
+    expect(modelProperty(documentSchema(create, 'DataDto'), 'relationships')?.required).toBe(true);
+  });
+
+  it('leaves both optional without the opt-in', () => {
+    clearJsonApiDtoCache(Gadget);
+
+    const create = getJsonApiCreateDto(Gadget);
+
+    expect(openApiProperty(documentSchema(create, 'RelationshipsDto'), 'gizmo')?.required).toBe(false);
+
+    expect(modelProperty(documentSchema(create, 'DataDto'), 'relationships')?.required).toBe(false);
+  });
+
+  it('documents the linkage of a required to-one as not nullable', () => {
+    clearJsonApiDtoCache(Gadget);
+
+    const linkageOf = (dto: ClassType<unknown>): { nullable?: boolean } | undefined => {
+      const relationship = openApiProperty(documentSchema(dto, 'RelationshipsDto'), 'gizmo')?.type?.();
+
+      return modelProperty(relationship as ClassType<unknown>, 'data');
+    };
+
+    expect(linkageOf(getJsonApiCreateDto(Gadget, { requiredRelationships: ['gizmo'] }))?.nullable).toBeUndefined();
+
+    expect(linkageOf(getJsonApiCreateDto(Gadget))?.nullable).toBe(true);
+  });
+
+  // Access is per operation, so the same key may be fine on one document only.
+  it('accepts a relation writable on this operation', () => {
+    expect(() => getJsonApiCreateDto(Account, { requiredRelationships: ['origin'] })).not.toThrow();
+  });
+
+  // Dropping such a key would leave a requirement nothing enforces — and a
+  // mandatory `relationships` object for a member that is not in it.
+  it.each([
+    ['is not a relation of the entity', () => getJsonApiCreateDto(Gadget, { requiredRelationships: ['gizmoo'] })],
+    [
+      'is left out by `relationshipsExclude`',
+      () => getJsonApiCreateDto(Gadget, { relationshipsExclude: ['gizmo'], requiredRelationships: ['gizmo'] }),
+    ],
+    [
+      'is left out by the `relationships` whitelist',
+      () => getJsonApiCreateDto(Gadget, { relationships: [], requiredRelationships: ['gizmo'] }),
+    ],
+    ['is not creatable', () => getJsonApiCreateDto(Account, { requiredRelationships: ['auditor'] })],
+    ['is not updatable', () => getJsonApiUpdateDto(Account, { requiredRelationships: ['origin'] })],
+    [
+      'is not a key of `relationshipsMap`',
+      () => getJsonApiCreateDto(Gadget, { relationshipsMap: {}, requiredRelationships: ['gizmo'] }),
+    ],
+  ])('throws when the key %s', (_reason, build) => {
+    expect(build).toThrow(/requires "(gizmoo|gizmo|auditor|origin)", which it does not declare/);
   });
 });

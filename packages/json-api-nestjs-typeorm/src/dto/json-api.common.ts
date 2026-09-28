@@ -239,10 +239,28 @@ export function buildToManyRelationshipDtoClass<TDto extends JsonApiResourceIden
 
 /**
  * Builds a to-one relationship DTO: `{ data: IdentifierDto | null }`.
+ *
+ * With `nullable: false` the linkage must name a resource — `{ data: null }` answers 422 at `…/data` and the schema
+ * drops the `nullable` flag. That is the shape of a relationship a write document **requires**: a `null` linkage names
+ * nothing, so accepting it would leave the requirement satisfied by a document that supplies no related resource.
  */
 export function buildToOneRelationshipDtoClass<TDto extends JsonApiResourceIdentifierDto>(
-  IdentifierDtoClass: ClassType<TDto>
+  IdentifierDtoClass: ClassType<TDto>,
+  options: { nullable?: boolean } = {}
 ): ClassType<{ data: TDto | null }> {
+  if (options.nullable === false) {
+    class RequiredToOneRelationshipDto {
+      @Nested(IdentifierDtoClass, { required: true })
+      data!: TDto;
+    }
+
+    allowJsonApiMembers(RequiredToOneRelationshipDto.prototype, RELATIONSHIP_MEMBERS);
+
+    setClassName(RequiredToOneRelationshipDto, `${IdentifierDtoClass.name}RequiredToOneRelationshipDto`);
+
+    return RequiredToOneRelationshipDto;
+  }
+
   class ToOneRelationshipDto {
     @ValidateIf((object: { data: TDto | null }) => object.data !== null)
     @Nested(IdentifierDtoClass, { required: true, nullable: true })
