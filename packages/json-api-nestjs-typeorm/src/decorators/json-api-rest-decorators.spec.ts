@@ -41,6 +41,14 @@ class WidgetController {
 
   @JsonApiCreateResource(Widget, [Gadget, { pathSegment: 'gadgets' }])
   createNested(): void {}
+
+  // The parent's path segment carries its own param, which the route keeps as is.
+  @JsonApiFetchResourceCollection([Widget, { pathSegment: 'widgets/:slug' }], Gadget)
+  getNestedBySlug(): void {}
+
+  // A parent addressed with no param of its own.
+  @JsonApiCreateResource([Widget, { paramName: null }], Gadget)
+  createNestedWithoutParam(): void {}
 }
 
 // `@ApiQuery` stores its params on the handler function under this metadata key.
@@ -207,6 +215,79 @@ describe('JSON:API route decorators — derived OpenAPI tags', () => {
 
   it('breadcrumbs with the child resource type when no pathSegment is given', () => {
     expect(tagsOf('getNestedManyDefault')).toContain('Widgets » Widget Gadgets');
+  });
+
+  // Otherwise a create that only exists under its parent is missing from the
+  // resource's own tag, where anyone looking for it would look first.
+  it('also tags a nested route with the child resource on its own', () => {
+    expect(tagsOf('getNestedMany')).toContain('Widget Gadgets');
+
+    expect(tagsOf('createNested')).toContain('Widget Gadgets');
+  });
+
+  it('tags a nested route with exactly the breadcrumb and the child resource, in that order', () => {
+    expect(tagsOf('getNestedManyDefault')).toEqual(['Widgets » Widget Gadgets', 'Widget Gadgets']);
+  });
+});
+
+// `@ApiOperation` stores the operation on the handler under this metadata key.
+const descriptionOf = (method: string): string => {
+  const handler = Object.getOwnPropertyDescriptor(WidgetController.prototype, method)?.value as object | undefined;
+
+  const operation = Reflect.getMetadata('swagger/apiOperation', handler ?? {}) as { description?: string } | undefined;
+
+  return operation?.description ?? '';
+};
+
+describe('JSON:API route decorators — derived OpenAPI descriptions', () => {
+  it('leaves a top-level route with the plain operation description', () => {
+    expect(descriptionOf('getMany')).toContain('Fetches a collection of `widgets` resources');
+
+    expect(descriptionOf('getMany')).not.toContain('Nested route');
+  });
+
+  it('tells a nested collection which parent scopes it', () => {
+    const description = descriptionOf('getNestedMany');
+
+    expect(description).toContain('Fetches a collection of `widget-gadgets` resources');
+
+    expect(description).toContain('Scoped to the parent `widgets` resource named by `:widget` in the path');
+
+    expect(description).toContain('only the `widget-gadgets` related to it are returned');
+  });
+
+  it('tells a nested create that the parent comes from the URL, not the document', () => {
+    const description = descriptionOf('createNested');
+
+    expect(description).toContain('Creates a `widget-gadgets` resource from a JSON:API document');
+
+    expect(description).toContain('the parent `widgets` resource named by `:widget` in the path');
+
+    expect(description).toContain("the parent comes from the URL instead of the document's `relationships`");
+  });
+
+  it('names the param the parent path segment embeds, the one the route actually has', () => {
+    expect(descriptionOf('getNestedBySlug')).toContain('`widgets` resource named by `:slug` in the path');
+  });
+
+  it('names no param for a parent addressed without one', () => {
+    expect(descriptionOf('createNestedWithoutParam')).toContain('the parent `widgets` resource of the path');
+  });
+
+  // The docs UI renders GitHub-flavoured alerts; a plain paragraph would read
+  // as more of the generic verb description.
+  it('renders the nested note as a docs-UI alert block', () => {
+    expect(descriptionOf('createNested')).toContain('> [!note]\n> **Nested route.**');
+
+    expect(descriptionOf('getNestedMany')).toContain('> [!note]\n> **Nested route.**');
+
+    expect(descriptionOf('getMany')).not.toContain('[!note]');
+  });
+
+  // Whether a flat sibling route is registered is unknown to the decorator, so
+  // claiming one would be wrong wherever it is not — that sentence belongs to the route.
+  it('never claims a canonical sibling route exists', () => {
+    expect(descriptionOf('createNested')).not.toContain('alias');
   });
 });
 

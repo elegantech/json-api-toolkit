@@ -107,7 +107,11 @@ export const ApiOperationExtras = (options: IApiOperationExtrasOptions = {}): Me
     let description = typeof existingOperation.description === 'string' ? existingOperation.description : '';
 
     if (options.description !== undefined) {
-      description += `${description === '' ? '' : '\n\n'}${options.description}`;
+      // `buildAlert` opens with its own paragraph break; without trimming it, an
+      // alert passed here would leave an empty paragraph in the description.
+      const addition = options.description.replace(/^\n+/, '');
+
+      description += `${description === '' ? '' : '\n\n'}${addition}`;
     }
 
     description += buildOperationAlerts(options);
