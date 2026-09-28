@@ -20,7 +20,7 @@ Every sub-path is also re-exported from the package root.
 - `@elegantech/json-api-core/resource` — `JsonApiResourceMetadata`, the normalized per-resource configuration model attached by framework decorators.
 - `@elegantech/json-api-core/errors` — `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`.
 - `@elegantech/json-api-core/query` — the filter dialect: `FILTER_OPERATORS`, `FilterOp`, grammar predicates (`isValidJsonApiFilter`, `isOperatorObject`, `isPlainObject`), sparse-fieldset / filter param types.
-- `@elegantech/json-api-core/utils` — `buildMeta` (pagination meta), RFC 6901 JSON Pointer helpers, media-type check, soft-delete filter splitter.
+- `@elegantech/json-api-core/utils` — `buildMeta` (pagination meta), RFC 6901 JSON Pointer helpers, media-type check, soft-delete filter splitter, `toOneRelationshipId` (the id a to-one linkage names).
 
 Constants: `JSON_API_MEDIA_TYPE` (`application/vnd.api+json`), `DEFAULT_PAGE_SIZE`, and JSON:API version constants (`JsonApiVersion`, `JSON_API_VERSION_DEFAULT` = `1.1`).
 
