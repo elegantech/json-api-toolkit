@@ -43,6 +43,8 @@ import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import { type ClassType, DEFAULT_PAGE_SIZE, type IJsonApiError } from '@elegantech/json-api-core';
 
+import { andColumnConditions } from './and-column-conditions.js';
+
 const reflector = new Reflector();
 
 type Primitive = string | number | boolean | null;
@@ -154,11 +156,36 @@ const setDeep = (target: Record<string, unknown>, path: string[], value: unknown
 };
 
 /**
- * Expands a single filter node into `target`: primitive → equality, `$`-leaf → operator, else recurse.
+ * Adds a column `condition` at the nested `path` of a `where` object. A path that already holds one keeps it: a row has
+ * to meet both, because every condition the client sends is part of the filter. That happens with several operators on
+ * one field (`filter[age][$gte]=18&filter[age][$lte]=65`) and with one field spelled both nested and dotted
+ * (`filter[author][name]` next to `filter[author.name]`).
+ */
+const addCondition = (target: Record<string, unknown>, path: string[], condition: unknown): void => {
+  let cursor = target;
+
+  for (const [index, key] of path.entries()) {
+    if (index === path.length - 1) {
+      cursor[key] = Object.hasOwn(cursor, key) ? andColumnConditions(cursor[key], condition) : condition;
+
+      return;
+    }
+
+    if (!isPlainObject(cursor[key])) {
+      cursor[key] = {};
+    }
+
+    cursor = cursor[key] as Record<string, unknown>;
+  }
+};
+
+/**
+ * Expands a single filter node into `target`: primitive → equality, `$`-leaf → operator, else recurse. Conditions that
+ * land on the same field are AND-ed ({@link addCondition}).
  */
 const expandNode = (target: Record<string, unknown>, path: string[], node: unknown): void => {
   if (!isPlainObject(node)) {
-    setDeep(target, path, toTyped(String(node)));
+    addCondition(target, path, toTyped(String(node)));
 
     return;
   }
@@ -176,7 +203,7 @@ const expandNode = (target: Record<string, unknown>, path: string[], node: unkno
           ? raw
           : toTyped(String(raw));
 
-      setDeep(target, path, opMap[operator](parsed));
+      addCondition(target, path, opMap[operator](parsed));
     }
 
     return;
@@ -528,9 +555,10 @@ const validateFilterFields = (
 /**
  * Converts a `filter` object to a TypeORM `where`. The base group is one AND object; each `$or` group is an additional
  * root-level object (TypeORM ORs the array). Supports `filter[field]=v`, `filter[field][$op]=v`,
- * `filter[relation][field]=v`, and `filter[$or][n][...]`. A relation is only ever filtered through the related
- * resource's fields — `filter[relation]=v` and `filter[relation][$op]=v` are rejected — and a column only with a value
- * or a group of known operators — `filter[field][anythingElse]=v` is rejected.
+ * `filter[relation][field]=v`, and `filter[$or][n][...]`. Every condition on one field is kept — several operators, or
+ * one field spelled both nested and dotted, are AND-ed. A relation is only ever filtered through the related resource's
+ * fields — `filter[relation]=v` and `filter[relation][$op]=v` are rejected — and a column only with a value or a group
+ * of known operators — `filter[field][anythingElse]=v` is rejected.
  *
  * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, one it declares
  *   `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent), a value or operator placed

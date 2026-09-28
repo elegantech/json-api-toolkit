@@ -37,6 +37,8 @@ The JSON:API specification deliberately leaves filtering strategies to implement
 ?filter[data][$valueInAnyKeyIlike]=x  # Postgres jsonb dictionaries
 ```
 
+Every condition in a group must hold, including several on the same field: `?filter[age][$gte]=18&filter[age][$lte]=65` is a range, and a contradictory pair matches nothing. `$or` is the only way to make conditions alternatives.
+
 Operators: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$like`, `$ilike`, `$in`, `$between`, `$isnull`, `$arrayContains`, `$arrayOverlap`, `$valueInAnyKeyEq`, `$valueInAnyKeyLike`, `$valueInAnyKeyIlike`.
 
 ## Related packages
