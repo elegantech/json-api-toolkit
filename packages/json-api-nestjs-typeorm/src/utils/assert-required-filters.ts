@@ -77,6 +77,15 @@ const singleValueOf = (leaf: unknown): string | undefined => {
 };
 
 /**
+ * The single value `filter` pins `path` to, read the way {@link assertRequiredFilters} reads it — nested or dotted, a
+ * bare value or an `$eq`, never a condition inside an `$or` group — but taken as an answer rather than as a refusal:
+ * `undefined` when the path is absent or names no single value. For a collection that pins itself only when the caller
+ * is bounded, and lists everything for one who is not.
+ */
+export const readSingleFilterValue = (filter: JsonApiFilterDto | undefined, path: string): string | undefined =>
+  singleValueOf(baseConditionLeaves(filter).get(path));
+
+/**
  * Requires a collection's query to pin each of the given filter paths to a single value, and hands back what they
  * resolved to — so the value a route relies on comes from the same place that demanded it.
  *

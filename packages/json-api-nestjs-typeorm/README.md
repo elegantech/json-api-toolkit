@@ -165,7 +165,27 @@ export class StaffService extends CrudServiceBase<User> {
 }
 ```
 
-The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. Single-row reads are not scoped, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
+The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. `collectionScope()` bounds the collection only, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
+
+Where the bound depends on who is asking — a customer reaches the rows of their own profile, an admin every row — it travels with the call instead. `scope` on `IServiceOperationOptions` is the rows the caller may reach, as a TypeORM `where` (a list is several of which one must hold, one per rule that grants the caller some rows). Every operation that resolves rows applies it — `findAll`, `findOne`, `update`, `remove`, `restore` — so a row outside it reads as absent (`404`) rather than as forbidden, and a listing cannot show what a single read would hide. Build it from the caller's permission rules, never from the client's filter, and leave it `undefined` for a caller who reaches every row:
+
+```ts
+@JsonApiFetchResource(Meal)
+findOne(
+  @CurrentUser() user: User,
+  @Param('meal') id: string,
+  @JsonApiResourceQueryParams(Meal) query: JsonApiSingleQueryParamsDto
+) {
+  // `reachableRows` is yours: the `where` your permission rules grant this user on this resource.
+  return this.mealsService.findOne(id, { queryParams: query, scope: reachableRows(user, Meal) });
+}
+```
+
+Three helpers go with it:
+
+- **`andScopes(a, b)`** (from `/query`) ANDs two scopes, or is whichever exists. It is what `findAll` does with `collectionScope()` and the caller's, and what a service does to pin a nested collection to the parent the route resolved — `scope: andScopes(options.scope, { profileId })` — rather than as a filter key, since a top-level key next to a client `$or` is one more branch, not a conjunction.
+- **`assertReachable(id, { scope })`** on `CrudServiceBase` answers for a parent a route names before its children are read or written under it: the row exists and the caller reaches it, or the `EntityNotFoundError` a fetch would raise — the same `404`, without saying which of the two failed — at the cost of an `EXISTS` instead of a load. `withDeleted: true` reaches a soft-deleted parent.
+- **`readSingleFilterValue(filter, path)`** (from `/utils`) is `assertRequiredFilters` taken as an answer rather than a refusal: the pinned value, or `undefined`. For a collection that demands the parent only from a bounded caller and lets an unbounded one list everything.
 
 ## Validation
 
