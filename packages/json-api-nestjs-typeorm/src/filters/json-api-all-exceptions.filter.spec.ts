@@ -147,6 +147,27 @@ describe('JsonApiAllExceptionsFilter', () => {
     expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
   });
 
+  // A domain exception that clamps an upstream failure says nothing on its own; the log line has to carry the chain.
+  it('logs a 5xx with its whole cause chain, as text', () => {
+    const { host } = createContext();
+
+    const errorSpy = vi.spyOn(Logger.prototype, 'error');
+
+    const root = new Error('token: expected object, received null');
+
+    filter.catch(
+      new InternalServerErrorException('down', { cause: new Error('client failed', { cause: root }) }),
+      host
+    );
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      'Unhandled 500 error',
+      expect.stringMatching(
+        /^InternalServerErrorException: down\n[\s\S]*\ncaused by: Error: client failed\n[\s\S]*\ncaused by: Error: token: expected object, received null\n/u
+      )
+    );
+  });
+
   it('wraps a plain HttpException using its status and message', () => {
     const { host, json, status } = createContext();
 

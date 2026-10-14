@@ -14,6 +14,7 @@ import {
 import type { IJsonApiError, IJsonApiErrorsResponse } from '@elegantech/json-api-core';
 
 import { JSON_API_MEDIA_TYPE } from '#/constants.js';
+import { formatErrorChain } from '#/errors/error-chain.js';
 import {
   type IJsonApiServerErrorReporter,
   JSON_API_SERVER_ERROR_REPORTER,
@@ -25,7 +26,7 @@ import {
 import { buildEntityNotFoundError, isEntityNotFoundError } from './json-api-entity-not-found-exception.filter.js';
 
 /**
- * HTTP statuses at or above this are server errors — logged at error level with the stack.
+ * HTTP statuses at or above this are server errors — logged at error level with their cause chain.
  */
 const SERVER_ERROR_STATUS = 500;
 
@@ -95,10 +96,10 @@ const messageFromBody = (body: unknown): string | undefined => {
  *   invisible to CI, which resolves a single instance.
  * - Non-HTTP errors become a 500 envelope with no internal detail leaked.
  *
- * 5xx are logged at error level with the stack and handed to the optional {@link JSON_API_SERVER_ERROR_REPORTER}; 4xx
- * are left to the application's access log. Uses the `@nestjs/common` `Logger`, which routes through whatever logger
- * the app wires via `app.useLogger` — so this package gains no logging-framework dependency, and no error-tracking one
- * either.
+ * 5xx are logged at error level with their whole cause chain ({@link formatErrorChain}) and handed to the optional
+ * {@link JSON_API_SERVER_ERROR_REPORTER}; 4xx are left to the application's access log. Uses the `@nestjs/common`
+ * `Logger`, which routes through whatever logger the app wires via `app.useLogger` — so this package gains no
+ * logging-framework dependency, and no error-tracking one either.
  */
 @Catch()
 export class JsonApiAllExceptionsFilter implements ExceptionFilter {
@@ -124,10 +125,10 @@ export class JsonApiAllExceptionsFilter implements ExceptionFilter {
     const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
 
     if (status >= SERVER_ERROR_STATUS) {
-      this.logger.error(
-        `Unhandled ${String(status)} error`,
-        exception instanceof Error ? exception.stack : String(exception)
-      );
+      // Always text, never the object: a logger's error serializer (pino's `err`) copies every enumerable property,
+      // and a `QueryFailedError` carries the statement's `parameters`, an HTTP client error the request it sent (body
+      // and bearer).
+      this.logger.error(`Unhandled ${String(status)} error`, formatErrorChain(exception));
 
       this.reporter?.report(exception, status, host);
     }

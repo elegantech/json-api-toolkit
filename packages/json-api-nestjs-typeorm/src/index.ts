@@ -18,7 +18,7 @@
  * | `/entity`       | standalone TypeORM introspection helpers (`isTypeOrmEntityClass`, column / relation metadata) — no base class                                                  |
  * | `/types`        | `ResourceClass`, `ClassType`, `JsonApiResponse`, `EntityResource`, legacy body types, …                                                                        |
  * | `/utils`        | `Nested`, `NestedArray`, `normalizeLegacyBody`, `buildMeta`, `mapToJsonApiErrors`, `assertResolvableId`, …                                                     |
- * | `/errors`       | `JsonApiHttpException` + `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`                                                                      |
+ * | `/errors`       | `JsonApiHttpException`, `formatErrorChain`, `JSON_API_SERVER_ERROR_REPORTER` + `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`                |
  * | `/filters`      | the five exception filters registered globally by `JsonApiModule`                                                                                              |
  * | `/guards`       | `JsonApiIncomingHeadersGuard`                                                                                                                                  |
  * | `/interceptors` | `JsonApiInterceptor`                                                                                                                                           |

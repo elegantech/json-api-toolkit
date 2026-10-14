@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, type HttpExceptionOptions, HttpStatus } from '@nestjs/common';
 import { STATUS_CODES } from 'node:http';
 
 import type { IJsonApiError, IJsonApiErrorsResponse } from '@elegantech/json-api-core';
@@ -30,9 +30,13 @@ const deriveHttpStatus = (errors: IJsonApiError[]): number => {
  * the canonical way to raise a JSON:API error from anywhere (guards, pipes, services). The transport status defaults to
  * the first error's `status` (pass `httpStatus` to override), and each error's `title` defaults to the canonical reason
  * phrase for its status. Subclass it to fix a `status` / `code` for a specific domain error.
+ *
+ * `options.cause` is Nest's own error-cause hook: an exception that clamps an upstream failure to a `502` should hand
+ * the original error over, so the catch-all filter's log and the error reporter still show which call failed (see
+ * `formatErrorChain`). The response body never carries it.
  */
 export class JsonApiHttpException extends HttpException {
-  constructor(error: IJsonApiError | IJsonApiError[], httpStatus?: HttpStatus) {
+  constructor(error: IJsonApiError | IJsonApiError[], httpStatus?: HttpStatus, options?: HttpExceptionOptions) {
     const list = Array.isArray(error) ? error : [error];
 
     const status = httpStatus ?? deriveHttpStatus(list);
@@ -42,6 +46,6 @@ export class JsonApiHttpException extends HttpException {
       ...member,
     }));
 
-    super({ errors } satisfies IJsonApiErrorsResponse, status);
+    super({ errors } satisfies IJsonApiErrorsResponse, status, options);
   }
 }

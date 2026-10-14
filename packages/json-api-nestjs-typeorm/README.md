@@ -247,6 +247,8 @@ throw new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWOR
 
 The catch-all filter logs every `5xx` and can hand it to an error-tracking service of your choice. Provide `JSON_API_SERVER_ERROR_REPORTER` and it is called once per server error, after the log and before the envelope goes out; leave it unprovided and nothing changes.
 
+The log line is the error's stack followed by one `caused by:` block per link of its `cause` chain (`formatErrorChain`, from `/errors`), so an exception that clamps an upstream failure still says which call failed and why. `JsonApiHttpException` takes Nest's `HttpExceptionOptions` as its third argument for exactly that: `new UpstreamUnavailableError(detail, { cause: error })` keeps the original error on the exception, and the response body never carries it. The formatter reads only stacks and messages — never an error's other properties, which is where a database error keeps the statement's parameters and an HTTP client error the request it sent — and the filter logs that text rather than the error object, because a logger's error serializer would copy every enumerable property.
+
 ```ts
 import { JSON_API_SERVER_ERROR_REPORTER, type IJsonApiServerErrorReporter } from '@elegantech/json-api-nestjs-typeorm';
 
