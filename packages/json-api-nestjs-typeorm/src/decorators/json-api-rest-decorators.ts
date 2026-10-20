@@ -28,6 +28,7 @@ import {
   type JsonApiOperation,
 } from '#/constants.js';
 import { getJsonApiResourceObjectDto } from '#/dto/json-api-dto-factory.js';
+import { documentPlainResourceFields } from '#/dto/json-api-field-documentation.js';
 import { isTypeOrmEntityClass } from '#/entity/entity-introspection.js';
 import { getJsonApiResourceMetadata, getJsonApiResourceType } from '#/utils/json-api-resource-type.js';
 
@@ -548,16 +549,21 @@ type OpenApiSchema = NonNullable<NonNullable<OpenAPIObject['components']>['schem
 /**
  * The resource object of an RPC resource (no TypeORM entity): fixed `type` (the resource type), `id`, and `attributes`
  * = the schema of the class itself, which describes itself with `@ApiProperty` (the `id` is declared undecorated so it
- * is not duplicated inside `attributes`). Shared by the member and collection responses.
+ * is not duplicated inside `attributes`). Shared by the member and collection responses, which is also why it is the
+ * one place that merges the class's `@JsonApiResourceField` documentation into that schema.
  */
-const rpcResourceObjectSchema = (entity: ResourceClass): OpenApiSchema => ({
-  type: 'object',
-  properties: {
-    type: { type: 'string', enum: [getJsonApiResourceType(entity)] },
-    id: { type: 'string' },
-    attributes: { $ref: getSchemaPath(entity) },
-  },
-});
+const rpcResourceObjectSchema = (entity: ResourceClass): OpenApiSchema => {
+  documentPlainResourceFields(entity);
+
+  return {
+    type: 'object',
+    properties: {
+      type: { type: 'string', enum: [getJsonApiResourceType(entity)] },
+      id: { type: 'string' },
+      attributes: { $ref: getSchemaPath(entity) },
+    },
+  };
+};
 
 /**
  * JSON:API responses for resource-returning routes, derived from the entity's resource object DTO (no CLI plugin needed

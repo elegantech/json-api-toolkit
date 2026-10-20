@@ -20,6 +20,12 @@ import { Nested } from '#/utils/class-validator-decorators.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 
 import {
+  documentedMetadataFactory,
+  getDeclaredFieldDocumentation,
+  type IJsonApiFieldDocumentation,
+  OPENAPI_METADATA_FACTORY,
+} from './json-api-field-documentation.js';
+import {
   allowJsonApiMembers,
   buildJsonApiResourceIdentifierDtoClass,
   buildToManyRelationshipDtoClass,
@@ -29,8 +35,6 @@ import {
   RESOURCE_OBJECT_MEMBERS,
 } from './json-api.common.js';
 
-const OPENAPI_METADATA_FACTORY = '_OPENAPI_METADATA_FACTORY';
-
 const JSON_API_EMPTY_DTO = '__jsonApiEmpty';
 
 interface ISwaggerTypeInfo {
@@ -38,7 +42,7 @@ interface ISwaggerTypeInfo {
   format?: string;
 }
 
-interface IOpenApiPropertyMetadata {
+interface IOpenApiPropertyMetadata extends IJsonApiFieldDocumentation {
   required: boolean;
   type: () => unknown;
   readOnly?: boolean;
@@ -315,18 +319,20 @@ const isDefinedCondition = (_object: unknown, value: unknown): boolean => value 
  * omitting still skips validation, while `null` reaches `Nested`'s own `IsObject` and answers 422.
  *
  * `@ApiProperty` is applied here rather than left to `Nested`, because the schema must still document the member as
- * optional: what changed is the meaning of sending it, not whether it has to be sent.
+ * optional: what changed is the meaning of sending it, not whether it has to be sent. `documentation` is what the field
+ * declares about itself — a relationship's `description`, say.
  */
 const nestedOmittableNeverNull = (
   TargetClass: ClassType<Record<string, unknown>>,
   prototype: object,
-  propertyName: string
+  propertyName: string,
+  documentation: IJsonApiFieldDocumentation = {}
 ): void => {
   ValidateIf(isDefinedCondition)(prototype, propertyName);
 
   Nested(TargetClass)(prototype, propertyName);
 
-  ApiProperty({ required: false, type: (): unknown => TargetClass })(prototype, propertyName);
+  ApiProperty({ required: false, type: (): unknown => TargetClass, ...documentation })(prototype, propertyName);
 };
 
 /**
@@ -337,9 +343,10 @@ const nestedOmittableNeverNull = (
 const nestedRequired = (
   TargetClass: ClassType<Record<string, unknown>>,
   prototype: object,
-  propertyName: string
+  propertyName: string,
+  documentation: IJsonApiFieldDocumentation = {}
 ): void => {
-  Nested(TargetClass, { required: true })(prototype, propertyName);
+  Nested(TargetClass, { required: true, ...documentation })(prototype, propertyName);
 };
 
 /**
@@ -547,6 +554,7 @@ const buildAttributesDto = (
       required: false,
       type: (): unknown => swaggerType,
       ...(format ? { format } : {}),
+      ...getDeclaredFieldDocumentation(entity, attribute, 'attribute'),
       ...accessFlags,
     })(PickedDto.prototype as object, attribute);
 
@@ -557,8 +565,11 @@ const buildAttributesDto = (
     };
   }
 
-  (PickedDto as IOpenApiFactoryHost)[OPENAPI_METADATA_FACTORY] = (): Record<string, IOpenApiPropertyMetadata> =>
-    attributesMetadata;
+  (PickedDto as IOpenApiFactoryHost)[OPENAPI_METADATA_FACTORY] = documentedMetadataFactory(
+    entity,
+    attributesMetadata,
+    'attribute'
+  );
 
   setClassName(PickedDto, `${nameSeed}AttributesDto`);
 
@@ -607,6 +618,10 @@ const buildRelationshipsDto = (
   const relations = getEntityRelationsMetadata(entity);
 
   for (const relation of relations) {
+    // Read before any relation is skipped, so a misplaced example fails every
+    // document of the entity rather than only those that declare the relation.
+    const documentation = getDeclaredFieldDocumentation(entity, relation.propertyName, 'relationship');
+
     if (explicit && !explicit.has(relation.propertyName)) {
       continue;
     }
@@ -646,7 +661,8 @@ const buildRelationshipsDto = (
     (isRequired ? nestedRequired : nestedOmittableNeverNull)(
       relationshipDto as unknown as ClassType<Record<string, unknown>>,
       RelationshipsDto.prototype,
-      relation.propertyName
+      relation.propertyName,
+      documentation
     );
 
     relationshipMetadata[relation.propertyName] = {
@@ -655,8 +671,11 @@ const buildRelationshipsDto = (
     };
   }
 
-  (RelationshipsDto as IOpenApiFactoryHost)[OPENAPI_METADATA_FACTORY] = (): Record<string, IOpenApiPropertyMetadata> =>
-    relationshipMetadata;
+  (RelationshipsDto as IOpenApiFactoryHost)[OPENAPI_METADATA_FACTORY] = documentedMetadataFactory(
+    entity,
+    relationshipMetadata,
+    'relationship'
+  );
 
   if (Object.keys(relationshipMetadata).length === 0) {
     (RelationshipsDto as unknown as Record<string, unknown>)[JSON_API_EMPTY_DTO] = true;
