@@ -525,7 +525,13 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const currentPage = typeof meta.currentPage === 'number' ? meta.currentPage : 1;
 
+    // An open-ended page (`IOpenEndedPageMetadata`) knows whether a next page exists but not how many there are, so it
+    // gets no `last` link.
+    const isOpenEnded = typeof meta.totalPages !== 'number' && typeof meta.hasNextPage === 'boolean';
+
     const totalPages = typeof meta.totalPages === 'number' ? meta.totalPages : 0;
+
+    const hasNextPage = isOpenEnded ? meta.hasNextPage === true : currentPage < totalPages;
 
     const response: IJsonApiMultipleResponse = {
       jsonapi: { version: JSON_API_VERSION_DEFAULT },
@@ -533,9 +539,9 @@ export class JsonApiInterceptor implements NestInterceptor {
       links: {
         self: url,
         first: pageLink(url, 1),
-        last: pageLink(url, totalPages),
+        ...(isOpenEnded ? {} : { last: pageLink(url, totalPages) }),
         prev: currentPage > 1 ? pageLink(url, currentPage - 1) : null,
-        next: currentPage < totalPages ? pageLink(url, currentPage + 1) : null,
+        next: hasNextPage ? pageLink(url, currentPage + 1) : null,
       },
       meta,
     };

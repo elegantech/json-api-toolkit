@@ -7,7 +7,11 @@ import { lastValueFrom, of } from 'rxjs';
 import { Column, ManyToOne, RelationId } from 'typeorm';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { IJsonApiMultipleResponse, IJsonApiSingleResponse } from '@elegantech/json-api-core';
+import {
+  buildOpenEndedPageMeta,
+  type IJsonApiMultipleResponse,
+  type IJsonApiSingleResponse,
+} from '@elegantech/json-api-core';
 
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
 import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
@@ -361,6 +365,35 @@ describe('JsonApiInterceptor', () => {
     const bare = (await run(payload, '/posts', {})) as IJsonApiMultipleResponse;
 
     expect(bare.links?.next).toBe('/posts?page[number]=2');
+  });
+
+  it('links an open-ended page without `last`, and `next` only while one exists', async () => {
+    const url = '/posts?page[number]=2';
+
+    const middle = (await run(
+      { data: [post], meta: buildOpenEndedPageMeta(1, 1, 2, true) },
+      url,
+      {}
+    )) as IJsonApiMultipleResponse;
+
+    expect(middle.links).toEqual({
+      self: url,
+      first: '/posts?page[number]=1',
+      prev: '/posts?page[number]=1',
+      next: '/posts?page[number]=3',
+    });
+
+    expect(middle.meta).toEqual({ itemCount: 1, itemsPerPage: 1, currentPage: 2, hasNextPage: true });
+
+    const end = (await run(
+      { data: [post], meta: buildOpenEndedPageMeta(1, 1, 2, false) },
+      url,
+      {}
+    )) as IJsonApiMultipleResponse;
+
+    expect(end.links?.next).toBeNull();
+
+    expect(end.links).not.toHaveProperty('last');
   });
 
   it('forwards request localization to class-transformer as the serialization context', async () => {

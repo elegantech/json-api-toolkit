@@ -300,6 +300,7 @@ The catch-all filter is the right place for this because Nest runs only the firs
 ## Design notes
 
 - **No inheritance contract**: resources are discovered through TypeORM's metadata storage (`isTypeOrmEntityClass`), never through a mandatory base class. Non-persisted (RPC-style) resource classes still work: their success response is documented as a JSON:API envelope wrapping the class's own `@ApiProperty` schema, with the `@JsonApiResourceField` documentation merged in (declare the `id` property without `@ApiProperty` so it is not duplicated inside `attributes`), and they serialize without relationships.
+- **Pagination links keep the request's query.** `first` / `last` / `prev` / `next` are the request URL with only `page[number]` replaced, so filters, `sort` and `page[size]` travel along. A collection whose size is unknown — one served from an upstream that pages without a total — answers with `buildOpenEndedPageMeta(itemCount, itemsPerPage, currentPage, hasNextPage)` (from `/utils`) as its meta instead of `buildMeta`: the document then links `first`, `prev` and `next` (`null` on the last page) and omits `last`.
 - Standalone entity introspection lives under `@elegantech/json-api-nestjs-typeorm/entity`.
 - Internal layering rules (a future Nest/TypeORM package split is pre-drawn) are documented in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
