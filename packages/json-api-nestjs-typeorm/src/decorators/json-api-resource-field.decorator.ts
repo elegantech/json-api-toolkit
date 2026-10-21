@@ -8,8 +8,13 @@ export type { IJsonApiFieldAccess, IJsonApiResourceFieldOptions } from '@elegant
 /**
  * Property decorator declaring how a single resource field may be used: `hidden` keeps it out of serialized responses,
  * `readOnly` keeps it out of the write documents, `filterable: false` keeps it out of `filter[...]` and `sortable:
- * false` out of `sort`. Every member only ever restricts — see {@link IJsonApiResourceFieldOptions} — so the
+ * false` out of `sort`. Every access member only ever restricts — see {@link IJsonApiResourceFieldOptions} — so the
  * declaration can narrow what the ORM allows but can never widen it.
+ *
+ * It is also where the field is documented: `description`, `example` (or `examples`) and `deprecated` reach the OpenAPI
+ * schema of every document that declares the field. They win over the JSDoc the `@nestjs/swagger` CLI plugin extracts,
+ * member by member; an `@ApiProperty` on an entity is not read at all, because the generated documents own their
+ * schema. Declaring both `example` and `examples` throws here, when the class is defined.
  *
  * The three axes are independent: `hidden` hides a field from responses and from nothing else, so it stays probeable
  * through `filter` and its ordering stays observable through `sort`. A genuinely secret field declares all three — `{
@@ -31,10 +36,18 @@ export type { IJsonApiFieldAccess, IJsonApiResourceFieldOptions } from '@elegant
  * It is safe because it can only ever loosen the _declaration_: ORM auto-detection is applied in a separate pass by
  * `resolveJsonApiFieldAccess` and is therefore never lost, so a redeclaration can never contradict TypeORM. A subclass
  * that wants the parent's restriction too states both members explicitly — `{ hidden: true, readOnly: true }` — which
- * reads completely at the point of declaration.
+ * reads completely at the point of declaration. The same goes for the documentation members: a subclass that redeclares
+ * a property states its `description` again or goes without one.
  */
 export const JsonApiResourceField = (options: IJsonApiResourceFieldOptions): PropertyDecorator => {
   return (target, propertyKey) => {
+    if (options.example !== undefined && options.examples !== undefined) {
+      throw new Error(
+        `@JsonApiResourceField on ${target.constructor.name}.${String(propertyKey)} declares both \`example\` and ` +
+          '`examples`: use `example` for one sample value, or `examples` for several.'
+      );
+    }
+
     Reflect.defineMetadata(JSON_API_RESOURCE_FIELD_METADATA, options, target.constructor, propertyKey);
   };
 };

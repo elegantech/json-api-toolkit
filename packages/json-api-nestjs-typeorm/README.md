@@ -78,7 +78,7 @@ Invalid input never reaches the database as a 500: unknown fields/relations → 
 Five guards worth knowing about, because they decide a status code you would otherwise get as a 500 — or as a `200` that reads as if the write had been applied in full:
 
 - **A member the write document does not declare answers 422.** `JsonApiValidationPipe` validates with `forbidNonWhitelisted`, so an attribute or relationship outside the generated create/update document is _refused_ — code `whitelistValidation`, the member itself in `source.pointer` — instead of being stripped from the body behind a `200`. Nothing of such a request is applied. The exception is what JSON:API permits and this layer ignores: `meta` and `links` on the document, the resource object and each relationship, plus a top-level `jsonapi`, are tolerated and discarded (declared per object with `allowJsonApiMembers`), so a client can send back a document it just read.
-- **What a client may write is declared once, per property.** The create document, the update document and the served resource object are generated separately, and an attribute reaches each one only if it is respectively creatable, updatable or readable. TypeORM supplies the defaults, so most resources annotate nothing: `@CreateDateColumn` / `@UpdateDateColumn` / `@DeleteDateColumn` / `@VersionColumn` are never writable, and a column declared non-updatable is settable on create then immutable. `@JsonApiResourceField()` (from `/decorators`) declares the rest, colocated on the property — `{ hidden: true }` keeps it out of responses while it stays writable (documented `writeOnly`), `{ readOnly: true }` keeps it out of both write documents (documented `readOnly`), `{ readOnly: 'onUpdate' }` accepts it on `POST` and refuses it on `PATCH`, `{ filterable: false }` refuses it in `filter[...]` and `{ sortable: false }` in `sort` — and they combine (`{ hidden: true, readOnly: 'onUpdate' }` is a write-once secret). Every member only ever restricts, so a declaration can narrow what the ORM allows and never widen it. One declaration drives every surface: the three documents, the serializer (a `hidden` attribute is not emitted), the `fields` / `sort` enums and the `filter` documentation, and the query layer itself — filtering or sorting on a field the resource refuses is a **400**, like a field it does not have. Together with the whitelist above, sending a read-only attribute is a **422** naming it, not a value quietly dropped behind a `200`.
+- **What a client may write is declared once, per property.** The create document, the update document and the served resource object are generated separately, and an attribute reaches each one only if it is respectively creatable, updatable or readable. TypeORM supplies the defaults, so most resources annotate nothing: `@CreateDateColumn` / `@UpdateDateColumn` / `@DeleteDateColumn` / `@VersionColumn` are never writable, and a column declared non-updatable is settable on create then immutable. `@JsonApiResourceField()` (from `/decorators`) declares the rest, colocated on the property — `{ hidden: true }` keeps it out of responses while it stays writable (documented `writeOnly`), `{ readOnly: true }` keeps it out of both write documents (documented `readOnly`), `{ readOnly: 'onUpdate' }` accepts it on `POST` and refuses it on `PATCH`, `{ filterable: false }` refuses it in `filter[...]` and `{ sortable: false }` in `sort` — and they combine (`{ hidden: true, readOnly: 'onUpdate' }` is a write-once secret). Every access member only ever restricts, so a declaration can narrow what the ORM allows and never widen it (the same decorator also documents the field — see [Documenting fields](#documenting-fields)). One declaration drives every surface: the three documents, the serializer (a `hidden` attribute is not emitted), the `fields` / `sort` enums and the `filter` documentation, and the query layer itself — filtering or sorting on a field the resource refuses is a **400**, like a field it does not have. Together with the whitelist above, sending a read-only attribute is a **422** naming it, not a value quietly dropped behind a `200`.
 
   > **`hidden` is not secrecy — read this before relying on it.** The three axes (output, input, query) are independent by design: a field hidden from responses stays filterable and sortable, so `filter[secret][$like]=a%` still probes its value and `sort=secret` still leaks its ordering. That is deliberate — a resource may hide a column because what it serves is derived from it (a jsonb locale map whose resolved text ships) while searching inside it is exactly what the column is for. **A genuinely secret field must declare all three: `{ hidden: true, filterable: false, sortable: false }`.** The resource-level `fieldsExclude` means "not serialized" and nothing more, for the same reason.
 
@@ -87,6 +87,55 @@ Five guards worth knowing about, because they decide a status code you would oth
 - **`null` on a `NOT NULL` attribute answers 422.** An entity marks an attribute `@IsOptional()` so it can be _omitted_ from a `PATCH`; class-validator reads that as "skip every validator on `null` **or** `undefined`", which used to let an explicit `null` reach the database constraint. The generated create/update DTOs narrow that condition to `undefined` for every attribute backed by a real, non-nullable column: omitting the attribute still works exactly as before, sending `"attr": null` is now a validation error. A `nullable` column keeps accepting `null`, and no entity-side annotation is needed.
 - **A relationship the document requires answers 422 when it is missing.** Relationships are optional in a generated write document — a nested route takes the parent from its path — so requiring one is opt-in: `getJsonApiCreateDto(Entity, { requiredRelationships: ['profile'] })`. The pipe then refuses a document that omits it (`/data/relationships/profile`), or that has no `relationships` object at all (`/data/relationships`), and a required to-one must name a resource — `{ "data": null }` is refused at `/data/relationships/profile/data`. The schema marks both as required. A key the document does not declare — misspelled, excluded, or not writable on that operation — throws when the document is built, instead of leaving a requirement nothing enforces.
 - **`assertResolvableId(Entity, id)`** (exported from `/utils`) refuses — as a 404 — an id the entity's `uuid` primary key could never hold. `CrudServiceBase` already applies it to the resource's own id on every id-addressed operation; call it yourself when a service takes an id from the route and looks up **another** entity with it (a nested create resolving its parent), so a malformed path id is _not found_ instead of aborting the statement in Postgres.
+
+## Documenting fields
+
+`@JsonApiResourceField` also documents the field: `description`, `example` — or `examples` for several — and `deprecated` reach the OpenAPI schema of every document that declares it, the served resource object as much as the create and update documents. They change nothing at runtime.
+
+```ts
+@Column({ type: 'varchar' })
+@JsonApiResourceField({ description: 'Headline shown in listings.', example: 'Hello, world' })
+title?: string;
+
+@Column({ type: 'varchar' })
+@JsonApiResourceField({ examples: ['draft', 'published'] })
+status?: string;
+
+@ManyToOne(() => Author)
+@JsonApiResourceField({ readOnly: 'onUpdate', description: 'Who wrote it.' })
+author?: Relation<Author>;
+```
+
+- Declaring both `example` and `examples` throws when the class is defined. A relationship takes `description` and `deprecated` only — its linkage has a fixed shape — so an example on one throws when a document is built.
+- **Not `@ApiProperty`.** An `@ApiProperty` on an entity is not read: the generated documents own their schema — type and format come from the column, requiredness and `readOnly` / `writeOnly` from the field access, and all of them differ from one document to the next — so copying the entity's metadata would publish values that contradict them. A plain (non-entity) resource class keeps describing its shape with `@ApiProperty`; the `@JsonApiResourceField` documentation is merged into the properties it describes, and wins.
+
+### From JSDoc (CLI plugin)
+
+With the [`@nestjs/swagger` CLI plugin](https://docs.nestjs.com/openapi/cli-plugin) and its `introspectComments` option, the JSDoc of a property documents it as well: the summary as `description`, `@example` as `example` — several `@example` tags as the `examples` array — and `@deprecated` as `deprecated`.
+
+```ts
+/**
+ * Headline shown in listings.
+ *
+ * @example 'Hello, world'
+ */
+@Column({ type: 'varchar' })
+title?: string;
+```
+
+```jsonc
+// nest-cli.json
+{
+  "compilerOptions": {
+    "plugins": [{ "name": "@nestjs/swagger", "options": { "introspectComments": true } }],
+  },
+}
+```
+
+- **The plugin is required for this, and only for this.** Comments do not exist at runtime, so a build step is the only way to read them; without the plugin everything else works and the JSDoc is simply not used.
+- It processes the files matching its `dtoFileNameSuffix` (`.dto.ts` and `.entity.ts` by default), and the summary must land under `description` (`dtoKeyOfComment`, also the default).
+- **SWC**: load the plugin metadata with `await SwaggerModule.loadPluginMetadata(metadata)` before `SwaggerModule.createDocument`, as the plugin documentation describes. The documents read the JSDoc when the OpenAPI document is generated, not when they are built, so that order is all they need.
+- `@JsonApiResourceField` wins over the JSDoc member by member, and `example` / `examples` count as one member: a declared `example` silences every `@example` tag. Nothing else comes from the plugin — never its `type` or `required`. On a relationship a JSDoc `@example` is ignored rather than refused, since a code comment also serves the people reading the code.
 
 ## Scoping collections
 
@@ -228,7 +277,7 @@ The catch-all filter is the right place for this because Nest runs only the firs
 
 ## Design notes
 
-- **No inheritance contract**: resources are discovered through TypeORM's metadata storage (`isTypeOrmEntityClass`), never through a mandatory base class. Non-persisted (RPC-style) resource classes still work: their success response is documented as a JSON:API envelope wrapping the class's own `@ApiProperty` schema (declare the `id` property without `@ApiProperty` so it is not duplicated inside `attributes`), and they serialize without relationships.
+- **No inheritance contract**: resources are discovered through TypeORM's metadata storage (`isTypeOrmEntityClass`), never through a mandatory base class. Non-persisted (RPC-style) resource classes still work: their success response is documented as a JSON:API envelope wrapping the class's own `@ApiProperty` schema, with the `@JsonApiResourceField` documentation merged in (declare the `id` property without `@ApiProperty` so it is not duplicated inside `attributes`), and they serialize without relationships.
 - Standalone entity introspection lives under `@elegantech/json-api-nestjs-typeorm/entity`.
 - Internal layering rules (a future Nest/TypeORM package split is pre-drawn) are documented in [ARCHITECTURE.md](./ARCHITECTURE.md).
 

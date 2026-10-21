@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
 
+import type { ClassType } from '@elegantech/json-api-core';
+
 import { getJsonApiResourceFieldOptions, JsonApiResourceField } from './json-api-resource-field.decorator.js';
 
 class TimestampedBase {
@@ -14,6 +16,16 @@ class Draft extends TimestampedBase {
 
   title?: string;
 }
+
+// Decorators run when the class is defined, so defining it is the call that throws.
+const defineContradictory = (): ClassType<object> => {
+  class Contradictory {
+    @JsonApiResourceField({ example: 'one', examples: ['two', 'three'] })
+    label?: string;
+  }
+
+  return Contradictory;
+};
 
 describe('JsonApiResourceField', () => {
   it('stores the declared options on the class, keyed by property name', () => {
@@ -32,5 +44,9 @@ describe('JsonApiResourceField', () => {
 
   it('does not leak a subclass declaration onto its base class', () => {
     expect(getJsonApiResourceFieldOptions(TimestampedBase, 'reviewerNotes')).toBeUndefined();
+  });
+
+  it('refuses `example` and `examples` together, when the class is defined', () => {
+    expect(defineContradictory).toThrow(/Contradictory\.label declares both `example` and `examples`/);
   });
 });

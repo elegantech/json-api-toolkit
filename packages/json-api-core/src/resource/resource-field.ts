@@ -1,14 +1,18 @@
 /**
- * Per-field access declaration. Framework layers attach it to a resource property (in the NestJS + TypeORM package,
- * through the `@JsonApiResourceField` property decorator) and every derived surface — OpenAPI, validation,
- * serialization, query translation — reads this one declaration instead of repeating itself. Attributes and
- * relationships alike: both are fields of the resource and both resolve through the same axes.
+ * Per-field declaration: how a field may be used, and how it is documented. Framework layers attach it to a resource
+ * property (in the NestJS + TypeORM package, through the `@JsonApiResourceField` property decorator) and every derived
+ * surface — OpenAPI, validation, serialization, query translation — reads this one declaration instead of repeating
+ * itself. Attributes and relationships alike: both are fields of the resource and both resolve through the same axes.
  *
  * Pure data, no imports: an implementation built on something other than class-validator and TypeORM reads exactly the
  * same thing.
  *
- * **Restrictive-only.** Every member is optional and each one only narrows: absent means the default, and the default
- * is fully readable, fully writable, filterable and sortable.
+ * **Restrictive-only access.** Every access member (`hidden`, `readOnly`, `filterable`, `sortable`) is optional and
+ * each one only narrows: absent means the default, and the default is fully readable, fully writable, filterable and
+ * sortable.
+ *
+ * **Documentation members change no behaviour.** `description`, `example` / `examples` and `deprecated` describe the
+ * field to whoever reads the API documentation, in OpenAPI's own vocabulary, and play no part in resolving its access.
  *
  * **Three independent axes** — output (`hidden`), input (`readOnly`) and query surface (`filterable` / `sortable`),
  * mirroring JsonApiDotNetCore's `AllowView` ⊥ `AllowCreate`/`AllowChange` ⊥ `AllowFilter`/`AllowSort`. Every legitimate
@@ -45,6 +49,27 @@ export interface IJsonApiResourceFieldOptions {
    * Refused in `sort`.
    */
   sortable?: false;
+
+  /**
+   * What the field means, documented as its OpenAPI `description` in every document that declares it.
+   */
+  description?: string;
+
+  /**
+   * One sample value, documented as the OpenAPI `example`. Several go in `examples` instead — declaring both is an
+   * error. Attributes only: a relationship's linkage has a fixed shape, so there is nothing to exemplify.
+   */
+  example?: unknown;
+
+  /**
+   * Several sample values, documented as the OpenAPI `examples` array. The plural of `example`, with the same rules.
+   */
+  examples?: readonly unknown[];
+
+  /**
+   * Still served and accepted, but on its way out: documented as `deprecated`. Nothing changes at runtime.
+   */
+  deprecated?: true;
 }
 
 /**
