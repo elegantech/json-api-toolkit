@@ -333,6 +333,36 @@ describe('JsonApiInterceptor', () => {
     expect(result.data.find((item) => item.id === 'p1')?.relationships).toBeUndefined();
   });
 
+  // Express's `request.url` already carries the query string: appending `?page[number]=N` to it produced a second `?`
+  // and lost every other parameter on the way back.
+  it('builds pagination links on the request URL, keeping its other query params', async () => {
+    const payload = { data: [post], meta: { currentPage: 2, totalPages: 3 } };
+
+    const url = '/posts?filter[title]=Hello&page[number]=2&page[size]=1';
+
+    const result = (await run(payload, url, {})) as IJsonApiMultipleResponse;
+
+    expect(result.links).toEqual({
+      self: url,
+      first: '/posts?filter[title]=Hello&page[size]=1&page[number]=1',
+      last: '/posts?filter[title]=Hello&page[size]=1&page[number]=3',
+      prev: '/posts?filter[title]=Hello&page[size]=1&page[number]=1',
+      next: '/posts?filter[title]=Hello&page[size]=1&page[number]=3',
+    });
+  });
+
+  it('replaces a percent-encoded page number and builds links on a bare path', async () => {
+    const payload = { data: [post], meta: { currentPage: 1, totalPages: 2 } };
+
+    const encoded = (await run(payload, '/posts?page%5Bnumber%5D=1&sort=-views', {})) as IJsonApiMultipleResponse;
+
+    expect(encoded.links?.next).toBe('/posts?sort=-views&page[number]=2');
+
+    const bare = (await run(payload, '/posts', {})) as IJsonApiMultipleResponse;
+
+    expect(bare.links?.next).toBe('/posts?page[number]=2');
+  });
+
   it('forwards request localization to class-transformer as the serialization context', async () => {
     const banner = Object.assign(new InterceptorBanner(), { id: 'b1' });
 
