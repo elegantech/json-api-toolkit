@@ -20,16 +20,16 @@ import { CrudServiceBase } from './crud-service.base.js';
 @JsonApiResource({ resourceType: 'scoped-accounts' })
 class ScopedAccount {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  kind!: string;
+  kind?: string;
 
   @Column('varchar')
-  name!: string;
+  name?: string;
 
   @Column('uuid')
-  ownerId!: string;
+  ownerId?: string;
 }
 
 const ACCOUNT_ID = '0192f0c2-0000-7000-8000-000000000001';

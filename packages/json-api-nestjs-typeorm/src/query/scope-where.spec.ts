@@ -150,22 +150,22 @@ describe('scopeWhere', () => {
 @Entity('scope_profiles')
 class ScopeProfile {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  name!: string;
+  name?: string;
 }
 
 @Entity('scope_logs')
 class ScopeLog {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  kind!: string;
+  kind?: string;
 
   @ManyToOne(() => ScopeProfile)
-  profile!: ScopeProfile;
+  profile?: ScopeProfile;
 }
 
 describe('scopeWhere over what the filter dialect builds', () => {
