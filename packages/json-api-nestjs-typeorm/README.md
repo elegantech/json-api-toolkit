@@ -165,7 +165,27 @@ export class StaffService extends CrudServiceBase<User> {
 }
 ```
 
-The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. Single-row reads are not scoped, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
+The scope is AND-ed into each branch of the client's `where`, so a `filter[$or]` cannot reach past it. A client condition on the same field narrows it instead of being replaced: `filter[kind]=customer` matches nothing rather than every staff row, and a filter on a relation the scope also constrains keeps both conditions. `collectionScope()` bounds the collection only, because an id may address more than the listing shows. `scopeWhere(where, scope)` (from `/query`) is the same merge, for a service that builds its own find options.
+
+Where the bound depends on who is asking — a customer reaches the rows of their own profile, an admin every row — it travels with the call instead. `scope` on `IServiceOperationOptions` is the rows the caller may reach, as a TypeORM `where` (a list is several of which one must hold, one per rule that grants the caller some rows). Every operation that resolves rows applies it — `findAll`, `findOne`, `update`, `remove`, `restore` — so a row outside it reads as absent (`404`) rather than as forbidden, and a listing cannot show what a single read would hide. Build it from the caller's permission rules, never from the client's filter, and leave it `undefined` for a caller who reaches every row:
+
+```ts
+@JsonApiFetchResource(Meal)
+findOne(
+  @CurrentUser() user: User,
+  @Param('meal') id: string,
+  @JsonApiResourceQueryParams(Meal) query: JsonApiSingleQueryParamsDto
+) {
+  // `reachableRows` is yours: the `where` your permission rules grant this user on this resource.
+  return this.mealsService.findOne(id, { queryParams: query, scope: reachableRows(user, Meal) });
+}
+```
+
+Three helpers go with it:
+
+- **`andScopes(a, b)`** (from `/query`) ANDs two scopes, or is whichever exists. It is what `findAll` does with `collectionScope()` and the caller's, and what a service does to pin a nested collection to the parent the route resolved — `scope: andScopes(options.scope, { profileId })` — rather than as a filter key, since a top-level key next to a client `$or` is one more branch, not a conjunction.
+- **`assertReachable(id, { scope })`** on `CrudServiceBase` answers for a parent a route names before its children are read or written under it: the row exists and the caller reaches it, or the `EntityNotFoundError` a fetch would raise — the same `404`, without saying which of the two failed — at the cost of an `EXISTS` instead of a load. `withDeleted: true` reaches a soft-deleted parent.
+- **`readSingleFilterValue(filter, path)`** (from `/utils`) is `assertRequiredFilters` taken as an answer rather than a refusal: the pinned value, or `undefined`. For a collection that demands the parent only from a bounded caller and lets an unbounded one list everything.
 
 ## Validation
 
@@ -247,6 +267,8 @@ throw new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWOR
 
 The catch-all filter logs every `5xx` and can hand it to an error-tracking service of your choice. Provide `JSON_API_SERVER_ERROR_REPORTER` and it is called once per server error, after the log and before the envelope goes out; leave it unprovided and nothing changes.
 
+The log line is the error's stack followed by one `caused by:` block per link of its `cause` chain (`formatErrorChain`, from `/errors`), so an exception that clamps an upstream failure still says which call failed and why. `JsonApiHttpException` takes Nest's `HttpExceptionOptions` as its third argument for exactly that: `new UpstreamUnavailableError(detail, { cause: error })` keeps the original error on the exception, and the response body never carries it. The formatter reads only stacks and messages — never an error's other properties, which is where a database error keeps the statement's parameters and an HTTP client error the request it sent — and the filter logs that text rather than the error object, because a logger's error serializer would copy every enumerable property.
+
 ```ts
 import { JSON_API_SERVER_ERROR_REPORTER, type IJsonApiServerErrorReporter } from '@elegantech/json-api-nestjs-typeorm';
 
@@ -278,6 +300,7 @@ The catch-all filter is the right place for this because Nest runs only the firs
 ## Design notes
 
 - **No inheritance contract**: resources are discovered through TypeORM's metadata storage (`isTypeOrmEntityClass`), never through a mandatory base class. Non-persisted (RPC-style) resource classes still work: their success response is documented as a JSON:API envelope wrapping the class's own `@ApiProperty` schema, with the `@JsonApiResourceField` documentation merged in (declare the `id` property without `@ApiProperty` so it is not duplicated inside `attributes`), and they serialize without relationships.
+- **Pagination links keep the request's query.** `first` / `last` / `prev` / `next` are the request URL with only `page[number]` replaced, so filters, `sort` and `page[size]` travel along. A collection whose size is unknown — one served from an upstream that pages without a total — answers with `buildOpenEndedPageMeta(itemCount, itemsPerPage, currentPage, hasNextPage)` (from `/utils`) as its meta instead of `buildMeta`: the document then links `first`, `prev` and `next` (`null` on the last page) and omits `last`.
 - Standalone entity introspection lives under `@elegantech/json-api-nestjs-typeorm/entity`.
 - Internal layering rules (a future Nest/TypeORM package split is pre-drawn) are documented in [ARCHITECTURE.md](./ARCHITECTURE.md).
 

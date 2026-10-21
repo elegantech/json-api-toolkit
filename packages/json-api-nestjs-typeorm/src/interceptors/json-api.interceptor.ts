@@ -54,6 +54,28 @@ const isMultipleEntityResource = (value: unknown): value is IMultipleEntityResou
 const isSingleEntityResource = (value: unknown): value is ISingleEntityResource =>
   isPlainRecord(value) && 'data' in value && 'meta' in value && isPlainRecord((value as { data: unknown }).data);
 
+/**
+ * `page[number]` as a query key, whether the client sent the brackets literally or percent-encoded.
+ */
+const PAGE_NUMBER_KEY = /^page(?:\[|%5B)number(?:\]|%5D)$/iu;
+
+/**
+ * The request URL pointing at another page: every other query param stays as the client sent it (filters, `page[size]`,
+ * `sort`, …) and `page[number]` is replaced. The request URL already carries its own query string, so the page cannot
+ * simply be appended with a second `?`.
+ */
+const pageLink = (url: string, page: number): string => {
+  const separator = url.indexOf('?');
+
+  const path = separator === -1 ? url : url.slice(0, separator);
+
+  const query = separator === -1 ? '' : url.slice(separator + 1);
+
+  const kept = query.split('&').filter((part) => part !== '' && !PAGE_NUMBER_KEY.test(part.split('=', 1)[0] ?? ''));
+
+  return `${path}?${[...kept, `page[number]=${String(page)}`].join('&')}`;
+};
+
 const isEntityLike = (value: unknown): value is EntityResource => {
   if (!isPlainRecord(value)) {
     return false;
@@ -503,17 +525,23 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const currentPage = typeof meta.currentPage === 'number' ? meta.currentPage : 1;
 
+    // An open-ended page (`IOpenEndedPageMetadata`) knows whether a next page exists but not how many there are, so it
+    // gets no `last` link.
+    const isOpenEnded = typeof meta.totalPages !== 'number' && typeof meta.hasNextPage === 'boolean';
+
     const totalPages = typeof meta.totalPages === 'number' ? meta.totalPages : 0;
+
+    const hasNextPage = isOpenEnded ? meta.hasNextPage === true : currentPage < totalPages;
 
     const response: IJsonApiMultipleResponse = {
       jsonapi: { version: JSON_API_VERSION_DEFAULT },
       data,
       links: {
         self: url,
-        first: `${url}?page[number]=1`,
-        last: `${url}?page[number]=${totalPages}`,
-        prev: currentPage > 1 ? `${url}?page[number]=${currentPage - 1}` : null,
-        next: currentPage < totalPages ? `${url}?page[number]=${currentPage + 1}` : null,
+        first: pageLink(url, 1),
+        ...(isOpenEnded ? {} : { last: pageLink(url, totalPages) }),
+        prev: currentPage > 1 ? pageLink(url, currentPage - 1) : null,
+        next: hasNextPage ? pageLink(url, currentPage + 1) : null,
       },
       meta,
     };

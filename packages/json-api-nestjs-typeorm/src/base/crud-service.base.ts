@@ -5,6 +5,7 @@ import { Reflector } from '@nestjs/core';
 import {
   type DeepPartial,
   type EntityManager,
+  EntityNotFoundError,
   type FindManyOptions,
   type FindOptionsWhere,
   type ObjectLiteral,
@@ -17,7 +18,7 @@ import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { buildFindManyOptions, buildFindOneOptions } from '#/query/json-api-query-params-to-typeorm.js';
-import { scopeWhere } from '#/query/scope-where.js';
+import { andScopes, type RowScope, scopeWhere } from '#/query/scope-where.js';
 import { assertResolvableId } from '#/utils/assert-resolvable-id.js';
 import {
   buildMeta,
@@ -35,6 +36,13 @@ const reflector = new Reflector();
 
 export interface IServiceOperationOptions {
   queryParams?: JsonApiQueryParamsDto | JsonApiSingleQueryParamsDto;
+  /**
+   * The rows the caller may reach, as a TypeORM `where` (a list is several of which one must hold). It is AND-ed into
+   * every operation that resolves rows — the collection, a fetch by id, an update, a delete, a restore — so a row
+   * outside it reads as absent (`404`) rather than as forbidden, and a listing cannot show what a single read would
+   * hide. Built from the caller's permission rules, never from the client's filter; `undefined` means every row.
+   */
+  scope?: RowScope | undefined;
 }
 
 export interface IServiceOperationBodyData<TAttributes = Record<string, unknown>> extends Omit<
@@ -144,9 +152,10 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
    * each branch of the filter's `where` ({@link scopeWhere}), so a client `$or` cannot reach past it, and a client
    * condition on the same field narrows it further instead of replacing it. `undefined` (the default) means no scope.
    *
-   * Single-row reads are not scoped: a resource whose collection is narrower than what an id may address (the listing
+   * It bounds the collection only: a resource whose collection is narrower than what an id may address (the listing
    * shows one kind of account, any account is fetchable by whoever may see it) keeps that rule where the id is
-   * resolved.
+   * resolved. What bounds every operation, single-row reads included, is the caller's
+   * {@link IServiceOperationOptions.scope}.
    */
   protected collectionScope(): FindOptionsWhere<TEntity> | undefined {
     return undefined;
@@ -169,7 +178,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const findOptions: FindManyOptions<TEntity> = buildFindManyOptions(this.entityClass, effectiveParams);
 
-    const scope = this.collectionScope();
+    const scope = andScopes(this.collectionScope(), this.callerScope(options));
 
     if (scope !== undefined) {
       findOptions.where = scopeWhere(findOptions.where, scope);
@@ -210,9 +219,28 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       findOptions.withDeleted = true;
     }
 
-    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+    return this.entityManager.findOneOrFail(this.entityClass, { ...findOptions, where: this.scopedWhere(id, options) });
+  }
 
-    return this.entityManager.findOneOrFail(this.entityClass, { ...findOptions, where });
+  /**
+   * The row exists and the caller reaches it — or `EntityNotFoundError`, the `404` a fetch would answer — without
+   * loading it. For a parent a route or a document names before its children are read or written under it: the answer a
+   * fetch of the parent would give, at the cost of an `EXISTS`.
+   */
+  async assertReachable(
+    id: string | number,
+    options: IServiceOperationOptions & { withDeleted?: boolean } = {}
+  ): Promise<void> {
+    this.ensureUuidIdOrThrow(id);
+
+    const exists = await this.entityManager.exists(this.entityClass, {
+      where: this.scopedWhere(id, options),
+      ...(options.withDeleted === true && this.supportsSoftDelete() ? { withDeleted: true } : {}),
+    });
+
+    if (!exists) {
+      throw new EntityNotFoundError(this.entityClass, { [this.primaryKeyFieldName]: id });
+    }
   }
 
   async create<TAttributes>(
@@ -253,7 +281,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   ): Promise<TEntity> {
     this.ensureUuidIdOrThrow(id);
 
-    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+    const where = this.scopedWhere(id, options);
 
     const saved = await this.entityManager.transaction(async (manager) => {
       const entity = await manager.findOneByOrFail(this.entityClass, where);
@@ -315,7 +343,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       throw new BadRequestException('Soft delete is not supported for this resource.');
     }
 
-    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+    const where = this.scopedWhere(id, options);
 
     const restored = await this.entityManager.transaction(async (manager) => {
       const entity = await manager.findOneOrFail(this.entityClass, {
@@ -589,6 +617,29 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     }
 
     return associations;
+  }
+
+  /**
+   * The caller's `scope` as this entity's `where`. A scope is a plain record built from a rule's dotted paths, so it is
+   * typed over `ObjectLiteral`; it narrows to this entity's shape here, once, where every operation reads it.
+   */
+  private callerScope(options: IServiceOperationOptions): RowScope<TEntity> | undefined {
+    return options.scope;
+  }
+
+  /**
+   * `{ id }` AND the caller's scope: the row has to exist AND be within reach, or it reads as absent. Every
+   * id-addressed operation resolves through this, so none can answer for a row the collection would not list.
+   */
+  private scopedWhere(
+    id: string | number,
+    options: IServiceOperationOptions
+  ): FindOptionsWhere<TEntity> | FindOptionsWhere<TEntity>[] {
+    const where = { [this.primaryKeyFieldName]: id } as FindOptionsWhere<TEntity>;
+
+    const scope = this.callerScope(options);
+
+    return scope === undefined ? where : scopeWhere(where, scope);
   }
 
   /**

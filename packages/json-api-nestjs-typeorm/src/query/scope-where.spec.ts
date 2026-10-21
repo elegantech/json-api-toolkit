@@ -3,7 +3,7 @@ import { Column, Entity, FindOperator, LessThan, ManyToOne, MoreThan, Not, Prima
 import { describe, expect, it } from 'vitest';
 
 import { buildFindManyOptions } from './json-api-query-params-to-typeorm.js';
-import { scopeWhere } from './scope-where.js';
+import { andScopes, scopeWhere } from './scope-where.js';
 
 interface IRow {
   kind: string;
@@ -108,6 +108,32 @@ describe('scopeWhere', () => {
     });
   });
 
+  // One scope branch per rule that grants the caller some rows: every client branch under every one of them.
+  it('multiplies client branches by scope branches', () => {
+    expect(scopeWhere<IRow>([{ name: 'Ana' }, { name: 'Bo' }], [{ owner: 'x' }, { owner: 'y' }])).toEqual([
+      { name: 'Ana', owner: 'x' },
+      { name: 'Ana', owner: 'y' },
+      { name: 'Bo', owner: 'x' },
+      { name: 'Bo', owner: 'y' },
+    ]);
+  });
+
+  it('turns a single condition into a list when the scope is several branches', () => {
+    expect(scopeWhere<IRow>({ name: 'Ana' }, [{ owner: 'x' }, { owner: 'y' }])).toEqual([
+      { name: 'Ana', owner: 'x' },
+      { name: 'Ana', owner: 'y' },
+    ]);
+  });
+
+  it('keeps a list of one branch a list', () => {
+    expect(scopeWhere<IRow>([{ name: 'Ana' }], scope)).toEqual([{ name: 'Ana', kind: 'staff' }]);
+  });
+
+  // An empty list would match every row; a scope that matches none is a refusal to raise before building a query.
+  it('refuses an empty scope', () => {
+    expect(() => scopeWhere<IRow>({ name: 'Ana' }, [])).toThrow(/empty scope/);
+  });
+
   it('leaves its arguments untouched', () => {
     const where = { profile: { name: 'Ana' } };
 
@@ -124,22 +150,22 @@ describe('scopeWhere', () => {
 @Entity('scope_profiles')
 class ScopeProfile {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  name!: string;
+  name?: string;
 }
 
 @Entity('scope_logs')
 class ScopeLog {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  kind!: string;
+  kind?: string;
 
   @ManyToOne(() => ScopeProfile)
-  profile!: ScopeProfile;
+  profile?: ScopeProfile;
 }
 
 describe('scopeWhere over what the filter dialect builds', () => {
@@ -152,6 +178,27 @@ describe('scopeWhere over what the filter dialect builds', () => {
       { profile: { name: 'Ana', id: 'p-1' } },
       { kind: 'a', profile: { id: 'p-1' } },
       { kind: 'b', profile: { id: 'p-1' } },
+    ]);
+  });
+});
+
+describe('andScopes', () => {
+  it('is the one scope that exists', () => {
+    expect(andScopes<IRow>(undefined, scope)).toEqual(scope);
+
+    expect(andScopes<IRow>(scope)).toEqual(scope);
+
+    expect(andScopes<IRow>()).toBeUndefined();
+  });
+
+  it('ANDs both when both exist', () => {
+    expect(andScopes<IRow>({ owner: 'x' }, scope)).toEqual({ owner: 'x', kind: 'staff' });
+  });
+
+  it('ANDs a single scope into each branch of a several-branch one', () => {
+    expect(andScopes<IRow>([{ owner: 'x' }, { owner: 'y' }], scope)).toEqual([
+      { owner: 'x', kind: 'staff' },
+      { owner: 'y', kind: 'staff' },
     ]);
   });
 });

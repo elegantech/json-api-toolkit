@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildMeta } from './build-meta.js';
+import { buildMeta, buildOpenEndedPageMeta } from './build-meta.js';
 
 describe('buildMeta', () => {
   it('computes totalPages from total and page size', () => {
@@ -31,5 +31,19 @@ describe('buildMeta', () => {
 
   it('guards against a zero page size', () => {
     expect(buildMeta(5, 5, 0, 1).totalPages).toBe(0);
+  });
+});
+
+describe('buildOpenEndedPageMeta', () => {
+  // No total to derive pages from: whether a next page exists is all the upstream said.
+  it('describes a page by whether a next one exists, with no totals', () => {
+    expect(buildOpenEndedPageMeta(25, 25, 2, true)).toEqual({
+      itemCount: 25,
+      itemsPerPage: 25,
+      currentPage: 2,
+      hasNextPage: true,
+    });
+
+    expect(buildOpenEndedPageMeta(3, 25, 3, false)).not.toHaveProperty('totalPages');
   });
 });

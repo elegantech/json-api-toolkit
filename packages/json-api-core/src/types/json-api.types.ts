@@ -74,6 +74,23 @@ export interface IFindAllResponse<T> {
 }
 
 /**
+ * Pagination meta of a collection whose size is unknown — typically one served from an upstream that pages without a
+ * total. It says whether a next page exists instead of how many there are, so the document links `next` (and `first` /
+ * `prev`) but never `last`.
+ */
+export interface IOpenEndedPageMetadata {
+  itemCount: number;
+  itemsPerPage: number;
+  currentPage: number;
+  hasNextPage: boolean;
+}
+
+export interface IFindOpenEndedPageResponse<T> {
+  data: T[];
+  meta: IOpenEndedPageMetadata;
+}
+
+/**
  * Keys in `T` whose values represent JSON:API relationships. Detection is structural — any property whose value is an
  * object with `id` (or array of such objects) qualifies. Runtime consumers use the decorator registry to refine this at
  * request time.

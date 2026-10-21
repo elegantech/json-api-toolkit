@@ -1,8 +1,15 @@
-import { FindOperator, type FindOptionsWhere } from 'typeorm';
+import { FindOperator, type FindOptionsWhere, type ObjectLiteral } from 'typeorm';
 
 import { andColumnConditions } from './and-column-conditions.js';
 
 type WhereCondition = Record<string, unknown>;
+
+/**
+ * A condition every row must meet, or a list of several of which one must (TypeORM ORs a list).
+ */
+export type RowScope<TEntity extends ObjectLiteral = ObjectLiteral> =
+  | FindOptionsWhere<TEntity>
+  | FindOptionsWhere<TEntity>[];
 
 /**
  * A nested condition — what a relation's `where` looks like — as opposed to a column's value or `FindOperator`.
@@ -41,29 +48,76 @@ const andCondition = (branch: WhereCondition, scope: WhereCondition): WhereCondi
 };
 
 /**
- * ANDs a fixed condition into every branch of a TypeORM `where`. The filter dialect turns `$or` into an array of
- * branches that TypeORM ORs together, so merging the scope into a single object would leave the other branches free; it
- * has to land in each of them. An empty branch list would read as "no condition" to TypeORM, so it becomes the scope
- * alone.
+ * The branches of a `where` as plain conditions: one for a single object, each entry of a list, none for `undefined` or
+ * an empty list (which TypeORM reads as no condition at all).
+ */
+const toBranches = <TEntity extends ObjectLiteral>(
+  where: FindOptionsWhere<TEntity> | FindOptionsWhere<TEntity>[] | undefined
+): WhereCondition[] => {
+  if (where === undefined) {
+    return [];
+  }
+
+  return (Array.isArray(where) ? where : [where]).map((branch) => branch as WhereCondition);
+};
+
+/**
+ * A list of one condition as that condition. TypeORM reads both the same way; a caller that handed over a single object
+ * gets one back.
+ */
+const asWhere = <TEntity extends ObjectLiteral>(
+  conditions: FindOptionsWhere<TEntity>[]
+): FindOptionsWhere<TEntity> | FindOptionsWhere<TEntity>[] => {
+  const [single] = conditions;
+
+  return conditions.length === 1 && single !== undefined ? single : conditions;
+};
+
+/**
+ * ANDs a scope into every branch of a TypeORM `where`. The filter dialect turns `$or` into a list of branches that
+ * TypeORM ORs together, so merging the scope into a single object would leave the other branches free; it has to land
+ * in each of them. A scope that is itself several branches (one per rule that grants the caller some rows) multiplies:
+ * every client branch AND every scope branch. An empty branch list would read as "no condition" to TypeORM, so it
+ * becomes the scope alone.
  *
  * The scope narrows the client's condition and never replaces it: where both constrain the same column, a row must meet
  * both, so `filter[kind]=customer` under a `{ kind: 'staff' }` scope matches nothing instead of every staff row.
+ *
+ * @throws Error on an empty scope: it would match every row, and a scope that matches none is a refusal to raise before
+ *   building a query.
  */
-export const scopeWhere = <TEntity>(
+export const scopeWhere = <TEntity extends ObjectLiteral>(
   where: FindOptionsWhere<TEntity> | FindOptionsWhere<TEntity>[] | undefined,
-  scope: FindOptionsWhere<TEntity>
+  scope: RowScope<TEntity>
 ): FindOptionsWhere<TEntity> | FindOptionsWhere<TEntity>[] => {
-  if (where === undefined) {
-    return scope;
+  const scopes = toBranches(scope);
+
+  if (scopes.length === 0) {
+    throw new Error('An empty scope would match every row; a scope that matches none is a refusal, not a where.');
   }
 
-  const scopeCondition = scope as WhereCondition;
+  const branches = toBranches(where);
 
-  if (Array.isArray(where)) {
-    return where.length === 0
-      ? scope
-      : where.map((branch) => andCondition(branch as WhereCondition, scopeCondition) as FindOptionsWhere<TEntity>);
+  const scoped = (branches.length === 0 ? [{}] : branches).flatMap((branch) =>
+    scopes.map((scopeBranch) => andCondition(branch, scopeBranch) as FindOptionsWhere<TEntity>)
+  );
+
+  // A list of client branches stays a list, however many it holds; a single condition (or none) comes back as one
+  // object unless the scope itself is several.
+  return branches.length === 0 || !Array.isArray(where) ? asWhere(scoped) : scoped;
+};
+
+/**
+ * Two scopes that must both hold — a service's fixed bound and the caller's reach, say — or whichever of the two
+ * exists.
+ */
+export const andScopes = <TEntity extends ObjectLiteral>(
+  first?: RowScope<TEntity>,
+  second?: RowScope<TEntity>
+): RowScope<TEntity> | undefined => {
+  if (first === undefined) {
+    return second;
   }
 
-  return andCondition(where as WhereCondition, scopeCondition) as FindOptionsWhere<TEntity>;
+  return second === undefined ? first : scopeWhere(first, second);
 };

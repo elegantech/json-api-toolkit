@@ -7,7 +7,11 @@ import { lastValueFrom, of } from 'rxjs';
 import { Column, ManyToOne, RelationId } from 'typeorm';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import type { IJsonApiMultipleResponse, IJsonApiSingleResponse } from '@elegantech/json-api-core';
+import {
+  buildOpenEndedPageMeta,
+  type IJsonApiMultipleResponse,
+  type IJsonApiSingleResponse,
+} from '@elegantech/json-api-core';
 
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
 import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
@@ -331,6 +335,65 @@ describe('JsonApiInterceptor', () => {
 
     // `boss` has neither a loaded manager nor a `managerId`, so it carries no relationships.
     expect(result.data.find((item) => item.id === 'p1')?.relationships).toBeUndefined();
+  });
+
+  // Express's `request.url` already carries the query string: appending `?page[number]=N` to it produced a second `?`
+  // and lost every other parameter on the way back.
+  it('builds pagination links on the request URL, keeping its other query params', async () => {
+    const payload = { data: [post], meta: { currentPage: 2, totalPages: 3 } };
+
+    const url = '/posts?filter[title]=Hello&page[number]=2&page[size]=1';
+
+    const result = (await run(payload, url, {})) as IJsonApiMultipleResponse;
+
+    expect(result.links).toEqual({
+      self: url,
+      first: '/posts?filter[title]=Hello&page[size]=1&page[number]=1',
+      last: '/posts?filter[title]=Hello&page[size]=1&page[number]=3',
+      prev: '/posts?filter[title]=Hello&page[size]=1&page[number]=1',
+      next: '/posts?filter[title]=Hello&page[size]=1&page[number]=3',
+    });
+  });
+
+  it('replaces a percent-encoded page number and builds links on a bare path', async () => {
+    const payload = { data: [post], meta: { currentPage: 1, totalPages: 2 } };
+
+    const encoded = (await run(payload, '/posts?page%5Bnumber%5D=1&sort=-views', {})) as IJsonApiMultipleResponse;
+
+    expect(encoded.links?.next).toBe('/posts?sort=-views&page[number]=2');
+
+    const bare = (await run(payload, '/posts', {})) as IJsonApiMultipleResponse;
+
+    expect(bare.links?.next).toBe('/posts?page[number]=2');
+  });
+
+  it('links an open-ended page without `last`, and `next` only while one exists', async () => {
+    const url = '/posts?page[number]=2';
+
+    const middle = (await run(
+      { data: [post], meta: buildOpenEndedPageMeta(1, 1, 2, true) },
+      url,
+      {}
+    )) as IJsonApiMultipleResponse;
+
+    expect(middle.links).toEqual({
+      self: url,
+      first: '/posts?page[number]=1',
+      prev: '/posts?page[number]=1',
+      next: '/posts?page[number]=3',
+    });
+
+    expect(middle.meta).toEqual({ itemCount: 1, itemsPerPage: 1, currentPage: 2, hasNextPage: true });
+
+    const end = (await run(
+      { data: [post], meta: buildOpenEndedPageMeta(1, 1, 2, false) },
+      url,
+      {}
+    )) as IJsonApiMultipleResponse;
+
+    expect(end.links?.next).toBeNull();
+
+    expect(end.links).not.toHaveProperty('last');
   });
 
   it('forwards request localization to class-transformer as the serialization context', async () => {

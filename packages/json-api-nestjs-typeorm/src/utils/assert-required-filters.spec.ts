@@ -5,7 +5,7 @@ import type { IJsonApiError } from '@elegantech/json-api-core';
 
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 
-import { assertRequiredFilters } from './assert-required-filters.js';
+import { assertRequiredFilters, readSingleFilterValue } from './assert-required-filters.js';
 
 /**
  * The status and errors `run` refuses with; fails the test when it does not throw a JSON:API error.
@@ -114,5 +114,28 @@ describe('assertRequiredFilters', () => {
       status: 403,
       errors: [{ status: '403' }],
     });
+  });
+});
+
+// The same reading, as an answer: a collection that pins itself only for a bounded caller asks instead of demanding.
+describe('readSingleFilterValue', () => {
+  it('reads a pinned path, nested, dotted or as an $eq', () => {
+    expect(readSingleFilterValue({ profile: { id: 'p-1' } }, 'profile.id')).toBe('p-1');
+
+    expect(readSingleFilterValue({ 'profile.id': 'p-1' }, 'profile.id')).toBe('p-1');
+
+    expect(readSingleFilterValue({ profile: { id: { $eq: 'p-1', $ne: 'p-2' } } }, 'profile.id')).toBe('p-1');
+  });
+
+  it('is undefined for a path that is absent or not pinned to one value', () => {
+    expect(readSingleFilterValue(undefined, 'profile.id')).toBeUndefined();
+
+    expect(readSingleFilterValue({ name: 'Ana' }, 'profile.id')).toBeUndefined();
+
+    expect(readSingleFilterValue({ profile: { id: { $in: ['p-1', 'p-2'] } } }, 'profile.id')).toBeUndefined();
+
+    expect(readSingleFilterValue({ $or: [{ profile: { id: 'p-1' } }] }, 'profile.id')).toBeUndefined();
+
+    expect(readSingleFilterValue({ profile: { id: '' } }, 'profile.id')).toBeUndefined();
   });
 });

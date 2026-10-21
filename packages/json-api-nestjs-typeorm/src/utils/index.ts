@@ -1,6 +1,7 @@
 // Facade parity: pure helpers live in @elegantech/json-api-core.
 export {
   buildMeta,
+  buildOpenEndedPageMeta,
   extractWithDeletedFilter,
   isWithDeletedValue,
   jsonApiPointerFromPath,
