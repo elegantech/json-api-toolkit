@@ -31,10 +31,10 @@ import { JsonApiResource } from '@elegantech/json-api-nestjs-typeorm/decorators'
 @JsonApiResource({ resourceType: 'articles' })
 export class Article {
   @PrimaryGeneratedColumn('uuid')
-  id!: string;
+  id?: string;
 
   @Column('varchar')
-  title!: string;
+  title?: string;
 
   @ManyToOne(() => Author)
   author?: Author;
