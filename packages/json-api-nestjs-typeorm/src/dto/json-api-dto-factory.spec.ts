@@ -3,6 +3,7 @@ import { DECORATORS } from '@nestjs/swagger';
 import {
   getMetadataStorage,
   IsBoolean,
+  IsDefined,
   IsInt,
   IsOptional,
   IsString,
@@ -480,7 +481,7 @@ class OptionalWidget {
   id?: string;
 
   /**
-   * Optional so it can be omitted in a `PATCH`, but the column does not accept `null`.
+   * Optional so it can be omitted on create, but the column does not accept `null`.
    */
   @Column('boolean', { default: false })
   @IsOptional()
@@ -496,24 +497,36 @@ class OptionalWidget {
   note?: string | null;
 
   /**
-   * A required attribute — the pipe already demanded it.
+   * A required attribute — the pipe already demanded it on create, and an update may still leave it out.
    */
   @Column('int')
   @IsInt()
   size?: number;
+
+  /**
+   * Required through `@IsDefined()`, which class-validator handles apart from every other validator.
+   */
+  @Column('varchar')
+  @IsDefined()
+  @IsString()
+  code?: string;
 }
 
 /**
- * Errors from validating some attributes against the entity's update document, with the same options the pipe uses: no
- * `skip*Properties`, because any of them would also skip the `null` and hide exactly what is under test.
+ * Errors from validating some attributes against one of the entity's write documents (the update one unless told
+ * otherwise), with the same options the pipe uses: no `skip*Properties`, because any of them would also skip the `null`
+ * and hide exactly what is under test.
  *
  * Synchronous on purpose — `validateSync` runs the same validator core as `validate()` over these purely synchronous
  * constraints, and keeps the assertions free of promise plumbing.
  */
-const attributeErrors = (attributes: Record<string, unknown>): string[] => {
+const attributeErrors = (
+  attributes: Record<string, unknown>,
+  getWriteDto: typeof getJsonApiUpdateDto = getJsonApiUpdateDto
+): string[] => {
   clearJsonApiDtoCache(OptionalWidget);
 
-  const AttributesDto = documentSchema(getJsonApiUpdateDto(OptionalWidget), 'AttributesDto');
+  const AttributesDto = documentSchema(getWriteDto(OptionalWidget), 'AttributesDto');
 
   const dto = Object.assign(new (AttributesDto as new () => Record<string, unknown>)(), attributes);
 
@@ -572,15 +585,45 @@ describe('`null` on a non-nullable column', () => {
   });
 });
 
+describe('an update reads a missing attribute as unchanged', () => {
+  // JSON:API 1.2: an attribute missing from a `PATCH` keeps its current value,
+  // so the update cannot demand what the entity requires on create.
+  it('accepts an update without a required attribute', () => {
+    expect(attributeErrors({ enabled: true })).not.toContain('size');
+  });
+
+  it('still rejects a null on that required attribute', () => {
+    expect(attributeErrors({ size: null })).toContain('size');
+  });
+
+  it('keeps the attribute required on create', () => {
+    expect(attributeErrors({ enabled: true }, getJsonApiCreateDto)).toContain('size');
+
+    expect(attributeErrors({ size: 3 }, getJsonApiCreateDto)).not.toContain('size');
+  });
+
+  // class-validator runs `@IsDefined()` only once the conditionals pass, so the
+  // added one skips it as well. It is a peer dependency, hence the pin.
+  it('lets an update omit an `@IsDefined()` attribute too', () => {
+    expect(attributeErrors({ enabled: true })).not.toContain('code');
+
+    expect(attributeErrors({ code: null })).toContain('code');
+
+    expect(attributeErrors({ enabled: true }, getJsonApiCreateDto)).toContain('code');
+  });
+});
+
 // `class-validator` is a peer dependency here: the consumer picks the version,
 // so the metadata shape the hardening rewrites is not pinned by this package.
 // These assertions fail loudly if a future version stops matching it, instead
-// of letting the behavioural tests above degrade into a silent no-op.
+// of letting the behavioural tests above degrade into a silent no-op. They read
+// the create document: the update one adds a conditional of its own to every
+// attribute, so there the hardened one is no longer the only condition.
 describe('the `null` hardening still matches class-validator metadata', () => {
   it('replaces the conditional-validation condition on the generated DTO', () => {
     clearJsonApiDtoCache(OptionalWidget);
 
-    const AttributesDto = documentSchema(getJsonApiUpdateDto(OptionalWidget), 'AttributesDto');
+    const AttributesDto = documentSchema(getJsonApiCreateDto(OptionalWidget), 'AttributesDto');
 
     const condition = conditionalCondition(AttributesDto, 'enabled');
 
@@ -597,7 +640,7 @@ describe('the `null` hardening still matches class-validator metadata', () => {
   it('leaves the entity metadata untouched (the DTO copy is what gets patched)', () => {
     clearJsonApiDtoCache(OptionalWidget);
 
-    getJsonApiUpdateDto(OptionalWidget);
+    getJsonApiCreateDto(OptionalWidget);
 
     const condition = conditionalCondition(OptionalWidget, 'enabled');
 
@@ -610,7 +653,7 @@ describe('the `null` hardening still matches class-validator metadata', () => {
   it('leaves the condition of a nullable column alone on the DTO too', () => {
     clearJsonApiDtoCache(OptionalWidget);
 
-    const AttributesDto = documentSchema(getJsonApiUpdateDto(OptionalWidget), 'AttributesDto');
+    const AttributesDto = documentSchema(getJsonApiCreateDto(OptionalWidget), 'AttributesDto');
 
     const condition = conditionalCondition(AttributesDto, 'note');
 

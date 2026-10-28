@@ -198,6 +198,9 @@ export const getJsonApiCreateDto = (entity: ClassType<object>, options: IJsonApi
 /**
  * The `PATCH` document for an entity. Same derivation as {@link getJsonApiCreateDto}, and the place to leave out what an
  * update must not touch — a member absent from this document never reaches the service.
+ *
+ * Every attribute it declares may be omitted, even one the entity requires on create: JSON:API reads a missing
+ * attribute as unchanged (see {@link omitMissingAttributesInUpdate}).
  */
 export const getJsonApiUpdateDto = (entity: ClassType<object>, options: IJsonApiDtoOptions = {}): JsonApiWriteDto =>
   getWriteDto('update', entity, options);
@@ -240,7 +243,8 @@ export const getJsonApiResourceIdentifierDto = (entity: ClassType<object>): type
  * — Swagger indexes schemas by class name, so a collision documents one operation with the other's body.
  *
  * `kind` is what makes the three documents genuinely differ in content rather than only in name: it selects which
- * attributes each one declares (see {@link buildAttributesDto}).
+ * attributes each one declares and what they demand — an update takes any subset of them (see
+ * {@link buildAttributesDto}).
  */
 const buildDocumentSchemas = (
   entity: ClassType<object>,
@@ -379,8 +383,9 @@ const assertRequiredRelationshipsDeclared = (
  *
  * [`@IsOptional()` skips **every** validator when the value is `null` **or**
  * `undefined`](https://github.com/typestack/class-validator#conditional-validation), and that is how an entity declares
- * "this attribute may be omitted in a `PATCH`". The unintended half is that an explicit `null` then crosses the whole
- * pipe untouched and dies against the database constraint: the client gets a `500` where a `422` was owed.
+ * "this attribute may be omitted on create" (an update takes any subset of the attributes anyway, see
+ * {@link omitMissingAttributesInUpdate}). The unintended half is that an explicit `null` then crosses the whole pipe
+ * untouched and dies against the database constraint: the client gets a `500` where a `422` was owed.
  *
  * The fix lives here, in the DTO factory, and not in each entity, because this is the single place every write DTO
  * passes through: whoever declares a new column cannot forget a rule they never had to know about. The condition is
@@ -413,6 +418,24 @@ const rejectNullOnNonNullableColumns = (
     if (metadata.type === ValidationTypes.CONDITIONAL_VALIDATION && nonNullable.has(metadata.propertyName)) {
       metadata.constraints = [isDefinedCondition];
     }
+  }
+};
+
+/**
+ * Makes every attribute of an update document omittable. [JSON:API
+ * 1.2](https://jsonapi.org/format/1.2/#crud-updating-resource-attributes) reads an attribute missing from a `PATCH` as
+ * if it were sent with its current value, and `CrudServiceBase.update` already applies it that way (it skips
+ * `undefined`). Without this, the update document inherited the entity's validators untouched, so a `PATCH` had to
+ * carry every attribute the entity requires on create.
+ *
+ * It **adds** a condition instead of replacing the ones there, unlike {@link rejectNullOnNonNullableColumns}:
+ * class-validator ANDs conditionals, so `value !== undefined` only adds "skip it when missing". An attribute that is
+ * sent is validated as on create, and `null` on a `NOT NULL` column is still a `422`, from the attribute's own
+ * validators or from that hardening.
+ */
+const omitMissingAttributesInUpdate = (dto: ClassType<Record<string, unknown>>, attributes: string[]): void => {
+  for (const attribute of attributes) {
+    ValidateIf(isDefinedCondition)(dto.prototype as object, attribute);
   }
 };
 
@@ -531,6 +554,10 @@ const buildAttributesDto = (
 
   if (kind !== 'read') {
     rejectNullOnNonNullableColumns(entity, PickedDto, attributes);
+  }
+
+  if (kind === 'update') {
+    omitMissingAttributesInUpdate(PickedDto, attributes);
   }
 
   const attributesMetadata: Record<string, IOpenApiPropertyMetadata> = {};
