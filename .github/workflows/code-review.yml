@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
 
@@ -71,7 +71,7 @@ jobs:
   # `nub install` here resolves without the lockfile, which is why this is a separate job: the
   # edit and the unfrozen install live in the runner and never reach the repo.
   nest-compat:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
 
