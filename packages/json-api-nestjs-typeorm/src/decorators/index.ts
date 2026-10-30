@@ -21,3 +21,5 @@ export * from './json-api-resource.decorator.js';
 export * from './json-api-rest-decorators.js';
 
 export * from './json-api-swagger.helpers.js';
+
+export * from './produces.decorator.js';

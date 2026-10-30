@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import {
   type CallHandler,
@@ -42,8 +42,14 @@ import {
   isTypeOrmEntityClass,
 } from '#/entity/entity-introspection.js';
 import { getRelationIdMirrorMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
+import { readProducedMediaType } from '#/guards/produces.guard.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
+
+/**
+ * The request as the interceptor reads it: Node's own, plus the `query` object the HTTP adapter parses.
+ */
+type JsonApiRequest = IncomingMessage & { query?: Record<string, unknown> };
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -145,11 +151,20 @@ export class JsonApiInterceptor implements NestInterceptor {
   constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const request = context.switchToHttp().getRequest<Request>();
+    const producedMediaType = readProducedMediaType(this.reflector, context);
 
-    const response = context.switchToHttp().getResponse<Response>();
+    // A route that declared another media type with `@Produces()` is never formatted, whatever the client asks for.
+    if (producedMediaType !== undefined && !includesJsonApiMediaType(producedMediaType)) {
+      return next.handle();
+    }
 
-    const method = request.method.toUpperCase();
+    const request = context.switchToHttp().getRequest<JsonApiRequest>();
+
+    const response = context.switchToHttp().getResponse<ServerResponse>();
+
+    const method = (request.method ?? '').toUpperCase();
+
+    const url = request.url ?? '';
 
     const preferHeader = request.headers['prefer'];
 
@@ -189,7 +204,7 @@ export class JsonApiInterceptor implements NestInterceptor {
     return next.handle().pipe(
       mergeMap((data: unknown) => {
         if (!data || shouldReturnMinimal) {
-          response.status(HttpStatus.NO_CONTENT);
+          response.statusCode = HttpStatus.NO_CONTENT;
 
           return of(null);
         }
@@ -227,15 +242,15 @@ export class JsonApiInterceptor implements NestInterceptor {
         response.setHeader('content-type', JSON_API_MEDIA_TYPE);
 
         if (isEntityLike(data) && this.hasResourceMetadata(data)) {
-          return of(this.transformSingle(data, request.url, requestedFields, localization));
+          return of(this.transformSingle(data, url, requestedFields, localization));
         }
 
         if (isMultipleEntityResource(data)) {
-          return of(this.transformCollection(data.data, data.meta, request.url, requestedFields, localization));
+          return of(this.transformCollection(data.data, data.meta, url, requestedFields, localization));
         }
 
         if (isSingleEntityResource(data)) {
-          const envelope = this.transformSingle(data.data, request.url, requestedFields, localization);
+          const envelope = this.transformSingle(data.data, url, requestedFields, localization);
 
           if (data.meta && Object.keys(data.meta).length > 0) {
             envelope.meta = data.meta;
@@ -256,7 +271,7 @@ export class JsonApiInterceptor implements NestInterceptor {
   /**
    * Reads the request's localization context (set upstream by the app); opaque to this lib.
    */
-  private readLocalization(request: Request): unknown {
+  private readLocalization(request: JsonApiRequest): unknown {
     const source: unknown = request;
 
     return isPlainRecord(source) ? source['localization'] : undefined;
@@ -317,8 +332,8 @@ export class JsonApiInterceptor implements NestInterceptor {
   /**
    * Parses `?fields[type]=a,b` into `{ type: ['a', 'b'] }`; `undefined` when absent.
    */
-  private getRequestedFields(request: Request): Record<string, string[]> | undefined {
-    const raw = request.query['fields'];
+  private getRequestedFields(request: JsonApiRequest): Record<string, string[]> | undefined {
+    const raw = request.query?.['fields'];
 
     if (!isPlainRecord(raw)) {
       return undefined;
