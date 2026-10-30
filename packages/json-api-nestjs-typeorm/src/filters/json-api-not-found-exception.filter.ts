@@ -119,7 +119,9 @@ export class JsonApiNotFoundExceptionFilter extends JsonApiAllExceptionsFilter {
 
     const response = context.getResponse<Response>();
 
-    const allowed = allowedMethodsForPath(request.app, request.path);
+    // Nest mounts its not-found handler under the global prefix, and a mounted middleware sees `path` relative to
+    // its mount: the prefix is in `baseUrl`.
+    const allowed = allowedMethodsForPath(request.app, `${request.baseUrl}${request.path}`);
 
     if (allowed.length === 0 || (allowed.includes(request.method) && request.method !== 'OPTIONS')) {
       super.catch(exception, host);

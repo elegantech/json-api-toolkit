@@ -12,7 +12,7 @@ const appWithRoutes = (...layers: unknown[]): unknown => ({ router: { stack: lay
 
 // Same mock shape as the sibling filter specs: only the members the filter
 // touches, double-cast onto the framework interface.
-const createContext = (application: unknown, method: string, path: string) => {
+const createContext = (application: unknown, method: string, path: string, baseUrl = '') => {
   const json = vi.fn();
 
   const status = vi.fn().mockReturnValue({ json });
@@ -23,7 +23,7 @@ const createContext = (application: unknown, method: string, path: string) => {
 
   const host = {
     switchToHttp: () => ({
-      getRequest: () => ({ app: application, method, path, headers: {} }),
+      getRequest: () => ({ app: application, method, baseUrl, path, headers: {} }),
       getResponse: () => ({ status, setHeader, json, end }),
     }),
   } as unknown as ArgumentsHost;
@@ -140,5 +140,18 @@ describe('JsonApiNotFoundExceptionFilter', () => {
     expect(status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
 
     expect(setHeader).not.toHaveBeenCalledWith('Allow', expect.anything());
+  });
+
+  it('reads the path a mounted not-found handler sees together with its mount path (the global prefix)', () => {
+    const { host, setHeader } = createContext(
+      appWithRoutes(fakeLayer('/v1/units', { get: true })),
+      'POST',
+      '/units',
+      '/v1'
+    );
+
+    filter.catch(exception, host);
+
+    expect(setHeader).toHaveBeenCalledWith('Allow', 'GET, HEAD, OPTIONS');
   });
 });
