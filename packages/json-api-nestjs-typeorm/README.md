@@ -1,6 +1,6 @@
 # @elegantech/json-api-nestjs-typeorm
 
-[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11/12 + TypeORM** (Express platform): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
+[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11/12 + TypeORM** (on `@nestjs/platform-express`, or `@nestjs/platform-node` from Nest 12): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
 
 Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic types + the `$` filter dialect).
 
@@ -10,7 +10,9 @@ Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic typ
 pnpm add @elegantech/json-api-nestjs-typeorm @elegantech/json-api-core
 ```
 
-Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`, `express` ^5. Requires Node.js >= 24. **Express only** — the `405` handling reads Express's router table, and no other HTTP adapter is tested yet.
+Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`. Requires Node.js >= 24.
+
+**HTTP adapters.** `@nestjs/platform-express`, and `@nestjs/platform-node`, which exists from Nest 12 on: the suite runs on both. The package imports neither, so an application installs only the one it uses. The `405` handling reads each adapter's router; on any other adapter, a method a path is not served under answers a plain `404`.
 
 ## Quick start
 
@@ -313,7 +315,7 @@ Further body-parser options (`limit`, …) go in the same object, and Nest appli
 
 A JSON:API body that no parser read means a misconfigured application, not a malformed request. The incoming-headers guard fails it as a `500` with no detail for the client, and the error it logs, also handed to the [server error reporter](#reporting-server-errors), names the missing parser. Left to validation, the request would answer `422`, as if the client had sent no document.
 
-**Query parameters.** `filter[...]`, `page[...]` and `fields[...]` need a parser that nests bracketed keys, which Express 5 does not do by default. Switch it to `qs`:
+**Query parameters.** `filter[...]`, `page[...]` and `fields[...]` need a parser that nests bracketed keys, which neither adapter does by default. On Express, switch to `qs`:
 
 ```ts
 app.set('query parser', 'extended');
@@ -321,7 +323,7 @@ app.set('query parser', 'extended');
 
 A bracketed parameter left flat fails the same way: a `500` whose logged error names it. Otherwise validation would refuse `page[number]` as an unknown parameter (`422`), and a route that validates no query would ignore `fields` without a word.
 
-**On `@nestjs/platform-node`** (Nest 12, not covered by this package's tests yet), the `useBodyParser` call is the same, and the query parser is an option of the adapter, with `qs` installed in the application:
+**On `@nestjs/platform-node`**, the `useBodyParser` call is the same, and the query parser is an option of the adapter, with `qs` installed in the application:
 
 ```ts
 const app = await NestFactory.create<NestNodeApplication>(

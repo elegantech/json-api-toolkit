@@ -125,7 +125,9 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 
 `@elegantech/json-api-nestjs-typeorm` declares `@nestjs/* ^11 || ^12` as peers but develops against 12. A second CI job (`nest-${major}`) installs the versions committed in `.github/nest-matrix/<major>.json` and runs the build and the suite against them, so the other half of that range is checked rather than assumed. Nest 12 is not listed there — the main `ci` job already covers it as shipped, against the frozen lockfile.
 
-The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major means adding one JSON file and one entry to the job's `matrix.nest`.
+The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major means adding one JSON file and one entry to the job's `matrix.nest`. A devDependency a leg cannot install maps to `null` there, and the leg drops it: `@nestjs/platform-node` exists from Nest 12 on, so the 11 leg goes without it.
+
+The HTTP specs run once per supported adapter, `HTTP_ADAPTERS` in `src/test-support/http-adapters.ts`. `adapterUnavailable()` skips the `@nestjs/platform-node` runs where it is not installed, and `createHttpApplication()` loads that adapter only when asked, so the specs still load without it.
 
 Tests of a capability only a newer Nest offers are gated with `nestOlderThan(major)` from `src/test-support/nest-version.ts` (`describe.skipIf` / `it.skipIf`), which also makes that surface explicit. The gate is version-based on purpose: a capability probe would quietly skip on a supported version where the capability broke.
 

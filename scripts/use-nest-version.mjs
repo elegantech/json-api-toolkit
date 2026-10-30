@@ -1,5 +1,6 @@
 // Rewrites the server package's Nest devDependencies to the versions one leg of the
-// compatibility matrix wants, then leaves the install to the caller.
+// compatibility matrix wants — or drops the ones that leg cannot install, mapped to null —
+// then leaves the install to the caller.
 //
 // This exists because the toolkit declares `@nestjs/* ^11 || ^12` as peers while
 // developing against 12 alone: without a leg that installs 11, the range is a promise
@@ -30,7 +31,11 @@ for (const [name, range] of Object.entries(devDependencies)) {
     throw new Error(`${mapPath} pins ${name}, which is not a devDependency of the package.`);
   }
 
-  manifest.devDependencies[name] = range;
+  if (range === null) {
+    delete manifest.devDependencies[name];
+  } else {
+    manifest.devDependencies[name] = range;
+  }
 }
 
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -38,6 +43,6 @@ writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 // The runner log is the only place this reports what it pinned, so writing it out is the point.
 process.stdout.write(
   `Nest ${major}: ${Object.entries(devDependencies)
-    .map(([name, range]) => `${name}@${range}`)
+    .map(([name, range]) => (range === null ? `${name} dropped` : `${name}@${range}`))
     .join(', ')}\n`
 );
