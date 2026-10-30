@@ -1,6 +1,6 @@
-import type { CallHandler, ExecutionContext } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { type CallHandler, type ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Expose, Transform } from 'class-transformer';
 import { lastValueFrom, of } from 'rxjs';
@@ -16,6 +16,7 @@ import {
 import { JSON_API_MEDIA_TYPE } from '../constants.js';
 import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
+import { Produces } from '../decorators/produces.decorator.js';
 import { JsonApiInterceptor } from './json-api.interceptor.js';
 
 @JsonApiResource({ resourceType: 'authors' })
@@ -140,8 +141,8 @@ class InterceptorBanner {
   locale?: string;
 }
 
-// Minimal Express response stand-in capturing headers / status.
-const createResponse = (): Response => {
+// Minimal response stand-in capturing headers / status.
+const createResponse = (): ServerResponse => {
   const headers = new Map<string, unknown>();
 
   const response = {
@@ -152,26 +153,26 @@ const createResponse = (): Response => {
     getHeader(key: string): unknown {
       return headers.get(key.toLowerCase());
     },
-    status(code: number): unknown {
-      this.statusCode = code;
-
-      return this;
-    },
   };
 
-  return response as unknown as Response;
+  return response as unknown as ServerResponse;
 };
 
 const noop = (): void => undefined;
 
-const createContext = (request: Request, response: Response): ExecutionContext =>
+const createContext = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  handler: () => unknown = noop,
+  controller: object = class {}
+): ExecutionContext =>
   ({
     switchToHttp: () => ({
       getRequest: () => request,
       getResponse: () => response,
     }),
-    getHandler: () => noop,
-    getClass: () => class {},
+    getHandler: () => handler,
+    getClass: () => controller,
   }) as unknown as ExecutionContext;
 
 describe('JsonApiInterceptor', () => {
@@ -193,7 +194,7 @@ describe('JsonApiInterceptor', () => {
       url,
       query,
       localization,
-    } as unknown as Request;
+    } as unknown as IncomingMessage;
 
     const handler: CallHandler = { handle: () => of(payload) };
 
@@ -406,5 +407,71 @@ describe('JsonApiInterceptor', () => {
     const anonymous = (await run(banner, '/banners/b1', {})) as IJsonApiSingleResponse;
 
     expect(anonymous.data.attributes).toEqual({ locale: 'none' });
+  });
+
+  it('fails as a server error when the query parser left a bracketed parameter flat', () => {
+    // What Express 5's default `simple` parser makes of `?page[number]=2`.
+    const flat = () => run(post, '/posts?page[number]=2', { 'page[number]': '2' });
+
+    expect(flat).toThrow(/'page\[number\]'.*query parser/u);
+
+    // Not an HttpException: the global filter answers it as a 500 without the message, and logs the message.
+    expect(flat).not.toThrow(HttpException);
+  });
+
+  describe('@Produces()', () => {
+    class DocumentController {
+      @Produces('application/json')
+      openApi(): object {
+        return {};
+      }
+
+      @Produces(JSON_API_MEDIA_TYPE)
+      resource(): object {
+        return {};
+      }
+
+      plain(): object {
+        return {};
+      }
+    }
+
+    const openApiDocument = { openapi: '3.1.0', info: { title: 'Docs', version: '1' }, paths: {} };
+
+    const runOn = (handler: () => object, payload: unknown): { result: Promise<unknown>; response: ServerResponse } => {
+      const request = {
+        method: 'GET',
+        headers: { accept: JSON_API_MEDIA_TYPE },
+        url: '/docs',
+        query: {},
+      } as unknown as IncomingMessage;
+
+      const response = createResponse();
+
+      const context = createContext(request, response, handler, DocumentController);
+
+      return { result: lastValueFrom(interceptor.intercept(context, { handle: () => of(payload) })), response };
+    };
+
+    it('passes through a route that produces another media type, even when the client asks for JSON:API', async () => {
+      const { result, response } = runOn(DocumentController.prototype.openApi, openApiDocument);
+
+      await expect(result).resolves.toBe(openApiDocument);
+
+      expect(response.getHeader('content-type')).toBeUndefined();
+    });
+
+    it('cannot format that payload without it', async () => {
+      // What the opt-out exists for: a document that is no resource ends in a 500 once the interceptor takes it.
+      await expect(runOn(DocumentController.prototype.plain, openApiDocument).result).rejects.toMatchObject({
+        status: 500,
+      });
+    });
+
+    it('still formats a route that declares JSON:API itself', async () => {
+      const { result } = runOn(DocumentController.prototype.resource, post);
+
+      expect(await result).toMatchObject({ data: { type: 'posts', id: 'p1' } });
+    });
   });
 });

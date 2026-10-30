@@ -2,13 +2,13 @@ import type { Request, Response } from 'express';
 
 import { type ArgumentsHost, Catch, HttpStatus, Inject, NotFoundException, Optional } from '@nestjs/common';
 
-import { JSON_API_MEDIA_TYPE } from '#/constants.js';
 import {
   type IJsonApiServerErrorReporter,
   JSON_API_SERVER_ERROR_REPORTER,
 } from '#/errors/json-api-server-error-reporter.js';
 
 import { JsonApiAllExceptionsFilter } from './json-api-all-exceptions.filter.js';
+import { replyWithErrors } from './reply-with-errors.js';
 
 /**
  * Methods every routable path answers implicitly (Express maps HEAD onto GET and auto-answers OPTIONS).
@@ -142,9 +142,7 @@ export class JsonApiNotFoundExceptionFilter extends JsonApiAllExceptionsFilter {
       return;
     }
 
-    response.setHeader('content-type', JSON_API_MEDIA_TYPE);
-
-    response.status(HttpStatus.METHOD_NOT_ALLOWED).json({
+    replyWithErrors(host, HttpStatus.METHOD_NOT_ALLOWED, {
       errors: [
         {
           status: String(HttpStatus.METHOD_NOT_ALLOWED),

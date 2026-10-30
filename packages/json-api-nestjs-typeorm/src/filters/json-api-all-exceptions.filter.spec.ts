@@ -13,7 +13,7 @@ import { JSON_API_MEDIA_TYPE } from '../constants.js';
 import { nestOlderThan } from '../test-support/nest-version.js';
 import { JsonApiAllExceptionsFilter } from './json-api-all-exceptions.filter.js';
 
-const createContext = () => {
+const createContext = (accept?: string) => {
   const json = vi.fn();
 
   const status = vi.fn().mockReturnValue({ json });
@@ -21,7 +21,10 @@ const createContext = () => {
   const setHeader = vi.fn();
 
   const host = {
-    switchToHttp: () => ({ getResponse: () => ({ status, setHeader }) }),
+    switchToHttp: () => ({
+      getRequest: () => ({ headers: accept === undefined ? {} : { accept } }),
+      getResponse: () => ({ status, setHeader }),
+    }),
   } as unknown as ArgumentsHost;
 
   return { host, json, status, setHeader };
@@ -93,6 +96,27 @@ describe('JsonApiAllExceptionsFilter', () => {
     expect(status).toHaveBeenCalledWith(HttpStatus.UNAUTHORIZED);
 
     expect(json).toHaveBeenCalledWith(envelope);
+  });
+
+  it('labels the errors document application/json for a client that accepts JSON but not JSON:API', () => {
+    const { host, json, setHeader } = createContext('application/json');
+
+    filter.catch(new BadRequestException('plain'), host);
+
+    expect(setHeader).toHaveBeenCalledWith('content-type', 'application/json');
+
+    // Same document either way: only its label follows `Accept`.
+    expect(json).toHaveBeenCalledWith({
+      errors: [{ status: '400', title: 'BadRequestException', detail: 'plain' }],
+    });
+  });
+
+  it('keeps the JSON:API label for a client that admits it', () => {
+    const { host, setHeader } = createContext(`application/json, ${JSON_API_MEDIA_TYPE}`);
+
+    filter.catch(new BadRequestException('plain'), host);
+
+    expect(setHeader).toHaveBeenCalledWith('content-type', JSON_API_MEDIA_TYPE);
   });
 
   // A runtime tree carrying two copies of `typeorm` hands this filter an

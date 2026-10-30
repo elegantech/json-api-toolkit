@@ -23,7 +23,7 @@ const createContext = (application: unknown, method: string, path: string) => {
 
   const host = {
     switchToHttp: () => ({
-      getRequest: () => ({ app: application, method, path }),
+      getRequest: () => ({ app: application, method, path, headers: {} }),
       getResponse: () => ({ status, setHeader, json, end }),
     }),
   } as unknown as ArgumentsHost;

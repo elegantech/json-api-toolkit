@@ -10,7 +10,7 @@ Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic typ
 pnpm add @elegantech/json-api-nestjs-typeorm @elegantech/json-api-core
 ```
 
-Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`, `express` ^5. Requires Node.js >= 24. **Express only** — the guard, filters and interceptor use Express request/response types.
+Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`, `express` ^5. Requires Node.js >= 24. **Express only** — the `405` handling reads Express's router table, and no other HTTP adapter is tested yet.
 
 ## Quick start
 
@@ -21,6 +21,15 @@ import { JsonApiModule } from '@elegantech/json-api-nestjs-typeorm';
 
 @Module({ imports: [JsonApiModule /* , TypeOrmModule.forRoot(...) */] })
 export class AppModule {}
+```
+
+```ts
+// main.ts — parsers for JSON:API bodies and bracketed query parameters (see "Body and query parsing").
+const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+app.useBodyParser('json', { type: ['application/json', 'application/vnd.api+json'] });
+
+app.set('query parser', 'extended');
 ```
 
 ```ts
@@ -73,7 +82,7 @@ export class ArticlesController extends CrudControllerBase<Article> {
 
 Out of the box per resource: `filter` (full `$` operator dialect, nested relations, `$or` groups), `sort`, `page[number]/page[size]`, `include` (dot paths, cycle detection), sparse `fields[type]`, soft-delete via `filter[withDeleted]` + `?forceDelete`, to-many relationship sub-routes, and OpenAPI documentation generated **at runtime** from entity metadata (no `@nestjs/swagger` CLI plugin needed).
 
-Invalid input never reaches the database as a 500: unknown fields/relations → 400, operator/column-type mismatches and malformed UUIDs → 422, wrong media type → 415 — always as JSON:API error envelopes.
+Invalid input never reaches the database as a 500: unknown fields/relations → 400, operator/column-type mismatches and malformed UUIDs → 422, an `Accept` that rules out JSON:API → 406, a body not sent as JSON:API → 415 (see [Content negotiation](#content-negotiation)) — always as JSON:API error envelopes.
 
 Five guards worth knowing about, because they decide a status code you would otherwise get as a 500 — or as a `200` that reads as if the write had been applied in full:
 
@@ -237,6 +246,10 @@ JsonApiModule.forRoot({
 
 Both register exactly the same enhancers — the options travel through a token the module gives a default value and `forRoot` overrides, so there is no second global pipe, interceptor or filter either way.
 
+The module is global and exports that token, so the options also reach the incoming-headers guard that `@JsonApiController` attaches in your own modules. Import it once, at the root: a `@JsonApiController` in an application that does not import it fails at bootstrap, instead of negotiating with defaults nobody chose.
+
+`negotiation` relaxes how those routes read `Accept` — see [Content negotiation](#content-negotiation).
+
 `validation` reaches the global validation pipe, and two of its options are easy to misread:
 
 - **`errorStatus`** is the `status` member the JSON:API error objects carry, **not** the response status. A validation failure always answers HTTP 422, so setting this to anything else makes the document disagree with its own response.
@@ -245,6 +258,77 @@ Both register exactly the same enhancers — the options travel through a token 
 Any other `ValidationPipeOptions` pass through on top.
 
 > Values read while classes are being decorated cannot be configured here — the page size baked into the generated OpenAPI parameters, for one. Decoration runs long before any module is instantiated, so such an option would appear to work and silently not.
+
+## Content negotiation
+
+Every route under `@JsonApiController` negotiates strictly:
+
+| Request                                                         | Response                            |
+| --------------------------------------------------------------- | ----------------------------------- |
+| `Accept` names `application/vnd.api+json`                       | served as JSON:API                  |
+| `Accept` without it — missing, empty, `*/*`, `application/json` | `406 Not Acceptable`                |
+| a body not sent as `application/vnd.api+json`                   | `415 Unsupported Media Type`        |
+| both at once                                                    | `400 Bad Request`, with both errors |
+
+`406` describes what the client can receive, `415` what it sent; when both fail, JSON:API asks for the most generally applicable 4xx.
+
+Two `forRoot()` options relax the `Accept` side, both off by default, for clients that cannot send the JSON:API media type — an API reference UI trying out a request, a generic JSON client:
+
+```ts
+JsonApiModule.forRoot({
+  negotiation: { noPreferenceAsJsonApi: true, plainJsonAsJsonApi: true },
+});
+```
+
+- **`noPreferenceAsJsonApi`** serves JSON:API to a request that states no preference: no `Accept`, an empty one, or `*/*`.
+- **`plainJsonAsJsonApi`** serves JSON:API to an `Accept` that is exactly `application/json`.
+
+The `Content-Type` side is never relaxed.
+
+**Errors are always a JSON:API errors document**, whichever filter produces them. Only their `Content-Type` follows `Accept`: `application/json` when the client accepts that but not `application/vnd.api+json` — so a client refused with `406` can still read why — and `application/vnd.api+json` otherwise, since RFC 9110 lets a server disregard an `Accept` it cannot satisfy. `resolveErrorMediaType(request)` (from `/utils`) makes that choice, for an application's own filters.
+
+**A route that does not serve JSON:API** — an OpenAPI document, a file — declares what it produces with `@Produces()` (from `/decorators`), on the handler or on the whole controller:
+
+```ts
+@Get('openapi.json')
+@Produces('application/json')
+getOpenApiDocument(): OpenAPIObject {
+  return this.document;
+}
+```
+
+The interceptor then passes its response through untouched, even when the client asks for JSON:API; the incoming-headers guard stands aside, so such a route can live under `@JsonApiController`; and `ProducesGuard` answers `406` when `Accept` does not admit the declared type. A missing `Accept`, or a wildcard that covers the type, is admitted there.
+
+## Body and query parsing
+
+The application sets up both parsers when it bootstraps; this package registers none of its own. How large a body may be, whether `rawBody` is kept, and which routes must read the raw stream themselves (an authentication handler, a proxy) are the application's decisions, and a parser registered from a module could not see them.
+
+**Bodies.** Nest's default JSON parser reads `application/json` only, and a JSON:API document arrives as `application/vnd.api+json`. Register one parser for both:
+
+```ts
+app.useBodyParser('json', { type: ['application/json', 'application/vnd.api+json'] });
+```
+
+Further body-parser options (`limit`, …) go in the same object, and Nest applies the application's own `rawBody` setting to it.
+
+A JSON:API body that no parser read means a misconfigured application, not a malformed request. The incoming-headers guard fails it as a `500` with no detail for the client, and the error it logs, also handed to the [server error reporter](#reporting-server-errors), names the missing parser. Left to validation, the request would answer `422`, as if the client had sent no document.
+
+**Query parameters.** `filter[...]`, `page[...]` and `fields[...]` need a parser that nests bracketed keys, which Express 5 does not do by default. Switch it to `qs`:
+
+```ts
+app.set('query parser', 'extended');
+```
+
+A bracketed parameter left flat fails the same way: a `500` whose logged error names it. Otherwise validation would refuse `page[number]` as an unknown parameter (`422`), and a route that validates no query would ignore `fields` without a word.
+
+**On `@nestjs/platform-node`** (Nest 12, not covered by this package's tests yet), the `useBodyParser` call is the same, and the query parser is an option of the adapter, with `qs` installed in the application:
+
+```ts
+const app = await NestFactory.create<NestNodeApplication>(
+  AppModule,
+  new NodeAdapter({ querystringParser: (query) => qs.parse(query) })
+);
+```
 
 ## Error codes
 

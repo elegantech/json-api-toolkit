@@ -6,6 +6,7 @@ import {
   ApiHeader,
   ApiInternalServerErrorResponse,
   ApiNoContentResponse,
+  ApiNotAcceptableResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -475,19 +476,24 @@ const documentMinimalResponse = (): MethodDecorator =>
 
 /**
  * JSON:API error responses every route under `@JsonApiController` can produce mechanically, regardless of domain: `400`
- * (malformed id / query member / document), `415` (the incoming-headers guard rejects non-JSON:API negotiation), `422`
- * (the global validation pipe rejects the body or query DTO) and `500` (the catch-all filter renders unexpected
- * failures as JSON:API errors). Auth responses (`401`/`403`) are deliberately NOT emitted here — this lib is
- * auth-agnostic (guards are applied per route, outside it), so guard-coupled decorators own those docs and public
- * routes never advertise an impossible `401`.
+ * (malformed id / query member / document, or both media types refused at once), `406` (the incoming-headers guard
+ * refuses an `Accept` that rules out JSON:API), `415` (it refuses a body not sent as JSON:API), `422` (the global
+ * validation pipe rejects the body or query DTO) and `500` (the catch-all filter renders unexpected failures as
+ * JSON:API errors). Auth responses (`401`/`403`) are deliberately NOT emitted here — this lib is auth-agnostic (guards
+ * are applied per route, outside it), so guard-coupled decorators own those docs and public routes never advertise an
+ * impossible `401`.
  */
 const commonErrorResponses = (): MethodDecorator[] => [
   ApiBadRequestResponse({
     description: 'Malformed request — invalid id, query parameter, or document structure.',
     content: { [JSON_API_MEDIA_TYPE]: { schema: jsonApiErrorsResponseReference() } },
   }),
+  ApiNotAcceptableResponse({
+    description: `The \`Accept\` header does not admit \`${JSON_API_MEDIA_TYPE}\`.`,
+    content: { [JSON_API_MEDIA_TYPE]: { schema: jsonApiErrorsResponseReference() } },
+  }),
   ApiUnsupportedMediaTypeResponse({
-    description: `The request did not negotiate \`${JSON_API_MEDIA_TYPE}\`.`,
+    description: `The request body was not sent as \`${JSON_API_MEDIA_TYPE}\`.`,
     content: { [JSON_API_MEDIA_TYPE]: { schema: jsonApiErrorsResponseReference() } },
   }),
   ApiUnprocessableEntityResponse({
