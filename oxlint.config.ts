@@ -1,5 +1,14 @@
 import { defineConfig } from 'oxlint';
 
+const VITEST_IS_TEST_ONLY = {
+  name: 'vitest',
+  message: 'vitest is test-only; import it only from *.spec.ts / *.test.ts files.',
+};
+
+const ADAPTER_AGNOSTIC_MESSAGE =
+  'The server package runs on Express and @nestjs/platform-node alike; describe what it reads with node:http types ' +
+  'or a structural type instead.';
+
 // oxlint runs its built-in rules + type-aware (tsgolint). The four rules with no
 // built-in equivalent (file-extension-in-import-ts, import-esm, @stylistic,
 // unused-imports) live in eslint.config.mjs instead — see CONTRIBUTING.md. ESLint
@@ -231,17 +240,7 @@ export default defineConfig({
     // Test-only deps must not leak into shipped code: vitest's test APIs belong in
     // *.spec/*.test files (re-allowed in the override below). 'vitest/config' is left
     //  unrestricted, so vitest.config.ts keeps working.
-    'no-restricted-imports': [
-      'error',
-      {
-        paths: [
-          {
-            name: 'vitest',
-            message: 'vitest is test-only; import it only from *.spec.ts / *.test.ts files.',
-          },
-        ],
-      },
-    ],
+    'no-restricted-imports': ['error', { paths: [VITEST_IS_TEST_ONLY] }],
     'node/no-exports-assign': 'error',
     'typescript/ban-ts-comment': 'error',
     'typescript/no-duplicate-enum-values': 'error',
@@ -353,6 +352,31 @@ export default defineConfig({
         'typescript/switch-exhaustiveness-check': 'off',
         'typescript/unbound-method': 'off',
         'typescript/use-unknown-in-catch-callback-variable': 'off',
+      },
+    },
+    {
+      // The server package's shipped code names no HTTP adapter, so it runs on any of the supported ones and no
+      // adapter's types reach its declarations. Specs and test-support, which are not shipped, import them to run the
+      // suite on each adapter (re-allowed in the overrides below).
+      files: ['packages/json-api-nestjs-typeorm/src/**'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              VITEST_IS_TEST_ONLY,
+              { name: 'express', message: ADAPTER_AGNOSTIC_MESSAGE },
+              { name: '@nestjs/platform-express', message: ADAPTER_AGNOSTIC_MESSAGE },
+              { name: '@nestjs/platform-node', message: ADAPTER_AGNOSTIC_MESSAGE },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['packages/json-api-nestjs-typeorm/src/test-support/**'],
+      rules: {
+        'no-restricted-imports': ['error', { paths: [VITEST_IS_TEST_ONLY] }],
       },
     },
     {

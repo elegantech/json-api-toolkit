@@ -1,4 +1,3 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Server } from 'node:http';
 
 import { Get, type INestApplication, Logger, Module, Post } from '@nestjs/common';
@@ -10,6 +9,12 @@ import { JSON_API_MEDIA_TYPE } from './constants.js';
 import { JsonApiController } from './decorators/json-api-controller.decorator.js';
 import { JsonApiRawResponse } from './decorators/json-api-raw-response.decorator.js';
 import { JsonApiModule } from './json-api.module.js';
+import {
+  adapterUnavailable,
+  createHttpApplication,
+  HTTP_ADAPTERS,
+  type IHttpApplicationOptions,
+} from './test-support/http-adapters.js';
 
 @JsonApiController('articles')
 class ArticleController {
@@ -39,85 +44,79 @@ const postDocument = (server: Server) =>
 const getPage = (server: Server) => request(server).get('/articles?page[number]=2').set('Accept', JSON_API_MEDIA_TYPE);
 
 // Body and query parsers are the application's to set up. Each case below runs once without the parser, where the
-// request must fail as a misconfigured server rather than as a malformed request, and once with it.
-describe('request parsing', () => {
-  let app: INestApplication | undefined;
+// request must fail as a misconfigured server rather than as a malformed request, and once with it — on each adapter,
+// since each one parses differently by default.
+for (const adapter of HTTP_ADAPTERS) {
+  describe.skipIf(adapterUnavailable(adapter))(`request parsing on ${adapter}`, () => {
+    let app: INestApplication | undefined;
 
-  afterEach(async () => {
-    vi.restoreAllMocks();
+    afterEach(async () => {
+      vi.restoreAllMocks();
 
-    await app?.close();
+      await app?.close();
 
-    app = undefined;
-  });
-
-  /**
-   * Boots the application; `bootstrap` stands for what its `main.ts` does before listening.
-   */
-  const serve = async (bootstrap?: (application: NestExpressApplication) => void): Promise<Server> => {
-    const moduleReference = await Test.createTestingModule({ imports: [JsonApiModule, ArticleModule] }).compile();
-
-    const application = moduleReference.createNestApplication<NestExpressApplication>();
-
-    bootstrap?.(application);
-
-    await application.init();
-
-    app = application;
-
-    // `getHttpServer()` is typed `any`; cast to `Server` so supertest gets a typed target.
-    return application.getHttpServer() as Server;
-  };
-
-  describe('bodies', () => {
-    it('answers 500 when no parser reads a JSON:API body, naming the missing parser only in the log', async () => {
-      const logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
-
-      // Nest's default JSON parser reads `application/json` only.
-      const response = await postDocument(await serve());
-
-      expect(response.status).toBe(500);
-
-      expect(response.body).toMatchObject({ errors: [{ status: '500' }] });
-
-      expect(JSON.stringify(response.body)).not.toContain('useBodyParser');
-
-      expect(logError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('useBodyParser'));
+      app = undefined;
     });
 
-    it('serves it once the application registers a parser for the media type', async () => {
-      const server = await serve((application) => {
-        application.useBodyParser('json', { type: ['application/json', JSON_API_MEDIA_TYPE] });
+    /**
+     * Boots the application, set up as its `main.ts` would per `options`.
+     */
+    const serve = async (options?: IHttpApplicationOptions): Promise<Server> => {
+      const moduleReference = await Test.createTestingModule({ imports: [JsonApiModule, ArticleModule] }).compile();
+
+      const application = await createHttpApplication(moduleReference, adapter, options);
+
+      await application.init();
+
+      app = application;
+
+      // `getHttpServer()` is typed `any`; cast to `Server` so supertest gets a typed target.
+      return application.getHttpServer() as Server;
+    };
+
+    describe('bodies', () => {
+      it('answers 500 when no parser reads a JSON:API body, naming the missing parser only in the log', async () => {
+        const logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+        // Nest's default JSON parser reads `application/json` only, on either adapter.
+        const response = await postDocument(await serve());
+
+        expect(response.status).toBe(500);
+
+        expect(response.body).toMatchObject({ errors: [{ status: '500' }] });
+
+        expect(JSON.stringify(response.body)).not.toContain('useBodyParser');
+
+        expect(logError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('useBodyParser'));
       });
 
-      const response = await postDocument(server);
+      it('serves it once the application registers a parser for the media type', async () => {
+        const response = await postDocument(await serve({ jsonApiBodies: true }));
 
-      expect(response.status).toBe(201);
-    });
-  });
-
-  describe('query parameters', () => {
-    it('answers 500 when the query parser leaves a bracketed parameter flat, naming it only in the log', async () => {
-      const logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
-
-      // Express 5 parses query strings with its `simple` parser by default, which does not nest brackets.
-      const response = await getPage(await serve());
-
-      expect(response.status).toBe(500);
-
-      expect(JSON.stringify(response.body)).not.toContain('query parser');
-
-      expect(logError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("'page[number]'"));
+        expect(response.status).toBe(201);
+      });
     });
 
-    it('serves it once the application nests bracketed parameters', async () => {
-      const server = await serve((application) => {
-        application.set('query parser', 'extended');
+    describe('query parameters', () => {
+      it('answers 500 when the query parser leaves a bracketed parameter flat, naming it only in the log', async () => {
+        const logError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+
+        // Neither adapter nests brackets by default: Express 5 parses with its `simple` parser, platform-node with
+        // `fast-querystring`.
+        const response = await getPage(await serve());
+
+        expect(response.status).toBe(500);
+
+        expect(JSON.stringify(response.body)).not.toContain('query parser');
+
+        expect(logError).toHaveBeenCalledWith(expect.any(String), expect.stringContaining("'page[number]'"));
       });
 
-      const response = await getPage(server);
+      it('serves it once the application nests bracketed parameters', async () => {
+        const response = await getPage(await serve({ nestedQuery: true }));
 
-      expect(response.status).toBe(200);
+        expect(response.status).toBe(200);
+      });
     });
   });
-});
+}
