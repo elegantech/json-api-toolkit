@@ -35,6 +35,14 @@ const VALIDATION_OPTIONS = {
  */
 type JsonApiRequest = IncomingMessage & { body?: unknown };
 
+/**
+ * Written for whoever reads the server log: the client sent a valid request, the application lacks a parser.
+ */
+const UNPARSED_BODY_MESSAGE =
+  `A request body sent as ${JSON_API_MEDIA_TYPE} reached JsonApiIncomingHeadersGuard unparsed: no body parser handles ` +
+  `that media type. Register one when bootstrapping the application, e.g. ` +
+  `app.useBodyParser('json', { type: ['application/json', '${JSON_API_MEDIA_TYPE}'] }).`;
+
 export class JsonApiIncomingHeadersDto {
   @IncludesJsonApiMediaType({ groups: ['WITH_BODY'] })
   @IsOptional({
@@ -56,6 +64,10 @@ export class JsonApiIncomingHeadersDto {
  *
  * Strict by default; the `negotiation` options of `JsonApiModule.forRoot()` relax the `Accept` side. A route that
  * declares another media type with `@Produces()` is not a JSON:API endpoint, and this guard lets it through.
+ *
+ * A JSON:API body that reaches it unparsed throws a plain `Error` naming the missing parser, which the global filter
+ * answers as a `500` and logs: the application is misconfigured, the request is not malformed. Left to validation, the
+ * missing document would answer `422` and blame the client.
  */
 @Injectable()
 export class JsonApiIncomingHeadersGuard implements CanActivate {
@@ -120,6 +132,11 @@ export class JsonApiIncomingHeadersGuard implements CanActivate {
             : HttpStatus.BAD_REQUEST;
 
       throw new HttpException({ errors }, status);
+    }
+
+    // Body parsers leave `body` undefined when none of them handles the request's media type.
+    if (hasBody && request.body === undefined && includesJsonApiMediaType(request.headers['content-type'] ?? '')) {
+      throw new Error(UNPARSED_BODY_MESSAGE);
     }
 
     return true;

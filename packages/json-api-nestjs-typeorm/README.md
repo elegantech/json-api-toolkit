@@ -24,6 +24,15 @@ export class AppModule {}
 ```
 
 ```ts
+// main.ts — parsers for JSON:API bodies and bracketed query parameters (see "Body and query parsing").
+const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+app.useBodyParser('json', { type: ['application/json', 'application/vnd.api+json'] });
+
+app.set('query parser', 'extended');
+```
+
+```ts
 // article.entity.ts — NO base class required: any @Entity() class works.
 import { JsonApiResource } from '@elegantech/json-api-nestjs-typeorm/decorators';
 
@@ -289,6 +298,37 @@ getOpenApiDocument(): OpenAPIObject {
 ```
 
 The interceptor then passes its response through untouched, even when the client asks for JSON:API; the incoming-headers guard stands aside, so such a route can live under `@JsonApiController`; and `ProducesGuard` answers `406` when `Accept` does not admit the declared type. A missing `Accept`, or a wildcard that covers the type, is admitted there.
+
+## Body and query parsing
+
+The application sets up both parsers when it bootstraps; this package registers none of its own. How large a body may be, whether `rawBody` is kept, and which routes must read the raw stream themselves (an authentication handler, a proxy) are the application's decisions, and a parser registered from a module could not see them.
+
+**Bodies.** Nest's default JSON parser reads `application/json` only, and a JSON:API document arrives as `application/vnd.api+json`. Register one parser for both:
+
+```ts
+app.useBodyParser('json', { type: ['application/json', 'application/vnd.api+json'] });
+```
+
+Further body-parser options (`limit`, …) go in the same object, and Nest applies the application's own `rawBody` setting to it.
+
+A JSON:API body that no parser read means a misconfigured application, not a malformed request. The incoming-headers guard fails it as a `500` with no detail for the client, and the error it logs, also handed to the [server error reporter](#reporting-server-errors), names the missing parser. Left to validation, the request would answer `422`, as if the client had sent no document.
+
+**Query parameters.** `filter[...]`, `page[...]` and `fields[...]` need a parser that nests bracketed keys, which Express 5 does not do by default. Switch it to `qs`:
+
+```ts
+app.set('query parser', 'extended');
+```
+
+A bracketed parameter left flat fails the same way: a `500` whose logged error names it. Otherwise validation would refuse `page[number]` as an unknown parameter (`422`), and a route that validates no query would ignore `fields` without a word.
+
+**On `@nestjs/platform-node`** (Nest 12, not covered by this package's tests yet), the `useBodyParser` call is the same, and the query parser is an option of the adapter, with `qs` installed in the application:
+
+```ts
+const app = await NestFactory.create<NestNodeApplication>(
+  AppModule,
+  new NodeAdapter({ querystringParser: (query) => qs.parse(query) })
+);
+```
 
 ## Error codes
 

@@ -1,6 +1,6 @@
-import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { type CallHandler, type ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Expose, Transform } from 'class-transformer';
 import { lastValueFrom, of } from 'rxjs';
@@ -407,6 +407,16 @@ describe('JsonApiInterceptor', () => {
     const anonymous = (await run(banner, '/banners/b1', {})) as IJsonApiSingleResponse;
 
     expect(anonymous.data.attributes).toEqual({ locale: 'none' });
+  });
+
+  it('fails as a server error when the query parser left a bracketed parameter flat', () => {
+    // What Express 5's default `simple` parser makes of `?page[number]=2`.
+    const flat = () => run(post, '/posts?page[number]=2', { 'page[number]': '2' });
+
+    expect(flat).toThrow(/'page\[number\]'.*query parser/u);
+
+    // Not an HttpException: the global filter answers it as a 500 without the message, and logs the message.
+    expect(flat).not.toThrow(HttpException);
   });
 
   describe('@Produces()', () => {

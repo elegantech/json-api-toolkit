@@ -51,6 +51,15 @@ import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-t
  */
 type JsonApiRequest = IncomingMessage & { query?: Record<string, unknown> };
 
+/**
+ * The bracketed parameter families this package reads. A query parser that nests brackets (`qs`, Express's `extended`)
+ * never leaves one of them as a top-level key, so `page[number]` arriving as one means the application set none up.
+ */
+const BRACKETED_PARAMETERS = ['fields', 'filter', 'page'] as const;
+
+const findFlatBracketedParameter = (query: Record<string, unknown> | undefined): string | undefined =>
+  Object.keys(query ?? {}).find((key) => BRACKETED_PARAMETERS.some((family) => key.startsWith(`${family}[`)));
+
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -193,6 +202,19 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     if (!(acceptsJsonApi || isJsonApiContentType)) {
       return next.handle();
+    }
+
+    const flatParameter = findFlatBracketedParameter(request.query);
+
+    // The application is misconfigured, the request is not malformed: a plain `Error` answers 500 and reaches the log.
+    // Left alone, validation would refuse the parameter as unknown (422), and a route that validates no query would
+    // silently ignore `fields`. Interceptors run before pipes, so this check comes first either way.
+    if (flatParameter !== undefined) {
+      throw new Error(
+        `Query parameter '${flatParameter}' reached JsonApiInterceptor as a flat key: the application's query parser ` +
+          `does not nest bracketed parameters. Set one up when bootstrapping the application, e.g. ` +
+          `app.set('query parser', 'extended') on Express.`
+      );
     }
 
     const requestedFields = this.getRequestedFields(request);

@@ -123,6 +123,18 @@ describe('JsonApiIncomingHeadersGuard', () => {
     });
   });
 
+  it('fails as a server error, naming the missing parser, when no body parser read a JSON:API body', async () => {
+    const { result } = runGuard({
+      method: 'POST',
+      headers: { accept: JSON_API_MEDIA_TYPE, 'content-type': JSON_API_MEDIA_TYPE, 'content-length': contentLength },
+    });
+
+    // Not an HttpException: the global filter answers it as a 500 without the message, and logs the message.
+    await expect(result).rejects.not.toBeInstanceOf(HttpException);
+
+    await expect(result).rejects.toThrow(/useBodyParser/u);
+  });
+
   describe('negotiation options', () => {
     it.each([undefined, '', '*/*'])(
       'reads a request stating no preference (Accept %j) as JSON:API with noPreferenceAsJsonApi',
