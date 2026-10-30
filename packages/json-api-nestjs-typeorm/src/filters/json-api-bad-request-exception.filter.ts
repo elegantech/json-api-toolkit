@@ -1,10 +1,8 @@
-import type { Response } from 'express';
-
 import { type ArgumentsHost, BadRequestException, Catch, type ExceptionFilter, HttpStatus } from '@nestjs/common';
 
 import type { IJsonApiError } from '@elegantech/json-api-core';
 
-import { JSON_API_MEDIA_TYPE } from '#/constants.js';
+import { replyWithErrors } from './reply-with-errors.js';
 
 interface IBadRequestExceptionResponse {
   message?: string | string[];
@@ -59,10 +57,6 @@ const fieldFromMessage = (message: string): string => {
 @Catch(BadRequestException)
 export class JsonApiBadRequestExceptionFilter implements ExceptionFilter<BadRequestException> {
   catch(exception: BadRequestException, host: ArgumentsHost): void {
-    const context = host.switchToHttp();
-
-    const response = context.getResponse<Response>();
-
     const status = exception.getStatus();
 
     const body: unknown = exception.getResponse();
@@ -87,8 +81,6 @@ export class JsonApiBadRequestExceptionFilter implements ExceptionFilter<BadRequ
             },
           ];
 
-    response.setHeader('content-type', JSON_API_MEDIA_TYPE);
-
-    response.status(status).json({ errors });
+    replyWithErrors(host, status, { errors });
   }
 }

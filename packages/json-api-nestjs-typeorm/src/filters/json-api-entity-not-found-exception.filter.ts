@@ -1,13 +1,12 @@
-import type { Response } from 'express';
-
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpStatus } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { EntityNotFoundError, type FindOneOptions, type FindOptionsWhere } from 'typeorm';
 
 import type { IJsonApiError, ResourceClass } from '@elegantech/json-api-core';
 
-import { JSON_API_MEDIA_TYPE } from '#/constants.js';
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
+
+import { replyWithErrors } from './reply-with-errors.js';
 
 const reflector = new Reflector();
 
@@ -101,12 +100,6 @@ export const buildEntityNotFoundError = (exception: IEntityNotFoundErrorLike): I
 @Catch(EntityNotFoundError)
 export class JsonApiEntityNotFoundExceptionFilter implements ExceptionFilter<EntityNotFoundError> {
   catch(exception: EntityNotFoundError, host: ArgumentsHost): void {
-    const context = host.switchToHttp();
-
-    const response = context.getResponse<Response>();
-
-    response.setHeader('content-type', JSON_API_MEDIA_TYPE);
-
-    response.status(HttpStatus.NOT_FOUND).json({ errors: [buildEntityNotFoundError(exception)] });
+    replyWithErrors(host, HttpStatus.NOT_FOUND, { errors: [buildEntityNotFoundError(exception)] });
   }
 }

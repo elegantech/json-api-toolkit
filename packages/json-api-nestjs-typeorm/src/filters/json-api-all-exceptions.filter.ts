@@ -1,5 +1,3 @@
-import type { Response } from 'express';
-
 import {
   type ArgumentsHost,
   Catch,
@@ -13,7 +11,6 @@ import {
 
 import type { IJsonApiError, IJsonApiErrorsResponse } from '@elegantech/json-api-core';
 
-import { JSON_API_MEDIA_TYPE } from '#/constants.js';
 import { formatErrorChain } from '#/errors/error-chain.js';
 import {
   type IJsonApiServerErrorReporter,
@@ -24,6 +21,7 @@ import {
 // alias would load a SECOND copy of this module (the very duplication the
 // fallback below exists to survive).
 import { buildEntityNotFoundError, isEntityNotFoundError } from './json-api-entity-not-found-exception.filter.js';
+import { replyWithErrors } from './reply-with-errors.js';
 
 /**
  * HTTP statuses at or above this are server errors — logged at error level with their cause chain.
@@ -112,12 +110,8 @@ export class JsonApiAllExceptionsFilter implements ExceptionFilter {
   ) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host.switchToHttp().getResponse<Response>();
-
     if (isEntityNotFoundError(exception)) {
-      response.setHeader('content-type', JSON_API_MEDIA_TYPE);
-
-      response.status(HttpStatus.NOT_FOUND).json({ errors: [buildEntityNotFoundError(exception)] });
+      replyWithErrors(host, HttpStatus.NOT_FOUND, { errors: [buildEntityNotFoundError(exception)] });
 
       return;
     }
@@ -133,9 +127,7 @@ export class JsonApiAllExceptionsFilter implements ExceptionFilter {
       this.reporter?.report(exception, status, host);
     }
 
-    response.setHeader('content-type', JSON_API_MEDIA_TYPE);
-
-    response.status(status).json(this.toEnvelope(exception, status));
+    replyWithErrors(host, status, this.toEnvelope(exception, status));
   }
 
   private toEnvelope(exception: unknown, status: number): IJsonApiErrorsResponse {

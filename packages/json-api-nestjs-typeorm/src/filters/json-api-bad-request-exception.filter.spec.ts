@@ -14,7 +14,7 @@ const createContext = () => {
   const setHeader = vi.fn();
 
   const host = {
-    switchToHttp: () => ({ getResponse: () => ({ status, setHeader }) }),
+    switchToHttp: () => ({ getRequest: () => ({ headers: {} }), getResponse: () => ({ status, setHeader }) }),
   } as unknown as ArgumentsHost;
 
   return { host, json, status, setHeader };
