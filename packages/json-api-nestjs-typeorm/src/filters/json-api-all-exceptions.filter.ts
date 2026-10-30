@@ -85,7 +85,7 @@ const messageFromBody = (body: unknown): string | undefined => {
  * the type-specific filters (`BadRequest`, `UnprocessableEntity`, `EntityNotFound`) so those keep their richer
  * envelopes; this one covers everything else:
  *
- * - `HttpException`s whose body is already a JSON:API envelope (e.g. the incoming-headers guard's 415, or any guard
+ * - `HttpException`s whose body is already a JSON:API envelope (e.g. the incoming-headers guard's 406 / 415, or any guard
  *   throwing `JsonApiHttpException`) pass through unchanged.
  * - Other `HttpException`s (401/403/404/…) are wrapped using their status.
  * - A TypeORM `EntityNotFoundError` that reached here **because its class object is not the one

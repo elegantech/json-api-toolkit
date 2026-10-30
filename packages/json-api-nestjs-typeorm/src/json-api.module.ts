@@ -1,4 +1,4 @@
-import { type DynamicModule, Module } from '@nestjs/common';
+import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 
 import { JsonApiAllExceptionsFilter } from '#/filters/json-api-all-exceptions.filter.js';
@@ -22,7 +22,11 @@ import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
  * Apps consume the module by importing it once at the root — `JsonApiModule` as-is for the defaults, or
  * `JsonApiModule.forRoot({ … })` to configure it. Both register exactly the same enhancers: the options travel through
  * a token the decorator gives a default value and `forRoot` overrides, rather than through a second set of providers.
+ *
+ * Global, and exporting that token: the incoming-headers guard `@JsonApiController` attaches is instantiated in the
+ * application's own modules, and reads the negotiation options from there.
  */
+@Global()
 @Module({
   providers: [
     // The default, overridden by `forRoot`. Keeping it here is what makes the plain import work unchanged.
@@ -49,6 +53,7 @@ import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
     // 405 handling.
     { provide: APP_FILTER, useClass: JsonApiNotFoundExceptionFilter },
   ],
+  exports: [JSON_API_MODULE_OPTIONS],
 })
 export class JsonApiModule {
   /**

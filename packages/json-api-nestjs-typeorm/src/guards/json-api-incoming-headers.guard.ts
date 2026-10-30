@@ -1,19 +1,27 @@
-import type { Request, Response } from 'express';
+import type { IncomingMessage } from 'node:http';
 
 import {
   type CanActivate,
   type ExecutionContext,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   type ValidationError,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { plainToInstance } from 'class-transformer';
 import { IsDefined, IsOptional, validateOrReject } from 'class-validator';
 
 import { JSON_API_MEDIA_TYPE } from '#/constants.js';
+import { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from '#/json-api-module-options.js';
 import { mapToJsonApiErrors } from '#/utils/json-api-errors-mapper.js';
-import { IncludesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
+import {
+  includesJsonApiMediaType,
+  IncludesJsonApiMediaType,
+} from '#/validators/includes-json-api-media-type.decorator.js';
+
+import { readProducedMediaType } from './produces.guard.js';
 
 const VALIDATION_OPTIONS = {
   whitelist: true,
@@ -21,6 +29,11 @@ const VALIDATION_OPTIONS = {
   validationError: { target: false, value: true },
   always: true,
 };
+
+/**
+ * The request as this guard reads it: Node's own, plus the `body` the adapter's body parser leaves on it.
+ */
+type JsonApiRequest = IncomingMessage & { body?: unknown };
 
 export class JsonApiIncomingHeadersDto {
   @IncludesJsonApiMediaType({ groups: ['WITH_BODY'] })
@@ -34,12 +47,35 @@ export class JsonApiIncomingHeadersDto {
   accept?: string;
 }
 
+/**
+ * Enforces JSON:API content negotiation on every route under `@JsonApiController`:
+ *
+ * - An `Accept` that does not name `application/vnd.api+json` answers `406` — it describes what the client can receive.
+ * - A body whose `Content-Type` is not `application/vnd.api+json` answers `415` — it describes what the client sent.
+ * - Both at once answer `400` with both errors, the most generally applicable code, as JSON:API asks for several 4xx.
+ *
+ * Strict by default; the `negotiation` options of `JsonApiModule.forRoot()` relax the `Accept` side. A route that
+ * declares another media type with `@Produces()` is not a JSON:API endpoint, and this guard lets it through.
+ */
 @Injectable()
 export class JsonApiIncomingHeadersGuard implements CanActivate {
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request>();
+  // No `@Optional()` on the options: an application that did not import `JsonApiModule` must fail at bootstrap, not
+  // negotiate with defaults it never chose.
+  constructor(
+    @Inject(JSON_API_MODULE_OPTIONS) private readonly options: IJsonApiModuleOptions,
+    @Inject(Reflector) private readonly reflector: Reflector
+  ) {}
 
-    JsonApiIncomingHeadersGuard.defaultAcceptToJsonApi(request);
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const producedMediaType = readProducedMediaType(this.reflector, context);
+
+    if (producedMediaType !== undefined && !includesJsonApiMediaType(producedMediaType)) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest<JsonApiRequest>();
+
+    this.relaxAccept(request);
 
     const headers = plainToInstance(JsonApiIncomingHeadersDto, request.headers);
 
@@ -48,54 +84,67 @@ export class JsonApiIncomingHeadersGuard implements CanActivate {
     try {
       await validateOrReject(headers, {
         ...VALIDATION_OPTIONS,
-        groups: [request.method, hasBody ? 'WITH_BODY' : 'NO_BODY'],
+        groups: [request.method ?? '', hasBody ? 'WITH_BODY' : 'NO_BODY'],
       });
     } catch (error) {
       if (!Array.isArray(error)) {
         throw error;
       }
 
-      const errors = mapToJsonApiErrors(error as ValidationError[], 'headers', HttpStatus.UNSUPPORTED_MEDIA_TYPE).map(
-        (jsonApiError) => {
-          if (!jsonApiError.links?.about && jsonApiError.code === 'includesJsonApiMediaType') {
-            jsonApiError.links = { about: 'https://jsonapi.org/format/1.1/#jsonapi-media-type' };
-          }
+      const validationErrors = error as ValidationError[];
 
-          return jsonApiError;
+      const acceptErrors = validationErrors.filter(({ property }) => property === 'accept');
+
+      const contentTypeErrors = validationErrors.filter(({ property }) => property !== 'accept');
+
+      // Mapped one side at a time, and only when that side failed: `mapToJsonApiErrors` makes up a generic error when
+      // it is handed an empty list.
+      const errors = [
+        ...(contentTypeErrors.length > 0
+          ? mapToJsonApiErrors(contentTypeErrors, 'headers', HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+          : []),
+        ...(acceptErrors.length > 0 ? mapToJsonApiErrors(acceptErrors, 'headers', HttpStatus.NOT_ACCEPTABLE) : []),
+      ].map((jsonApiError) => {
+        if (!jsonApiError.links?.about && jsonApiError.code === 'includesJsonApiMediaType') {
+          jsonApiError.links = { about: 'https://jsonapi.org/format/1.1/#jsonapi-media-type' };
         }
-      );
 
-      const response = context.switchToHttp().getResponse<Response>();
+        return jsonApiError;
+      });
 
-      response.setHeader('content-type', JSON_API_MEDIA_TYPE);
+      const status =
+        acceptErrors.length === 0
+          ? HttpStatus.UNSUPPORTED_MEDIA_TYPE
+          : contentTypeErrors.length === 0
+            ? HttpStatus.NOT_ACCEPTABLE
+            : HttpStatus.BAD_REQUEST;
 
-      throw new HttpException({ errors }, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+      throw new HttpException({ errors }, status);
     }
 
     return true;
   }
 
   /**
-   * For now, default the Accept header to JSON:API when the client doesn't ask for anything specific — missing, empty,
-   * or the catch-all wildcard. Rewriting it on the request makes this guard pass and the global interceptor serialise
-   * the response as JSON:API.
-   *
-   * TEMPORARY: a plain `application/json` Accept is also coerced to JSON:API so generic-JSON clients (and the Scalar
-   * docs UI) don't get a 415. Drop the `plainJson` branch to restore strict negotiation.
+   * Reads the request's `Accept` as the JSON:API media type where the application opted into it (see
+   * `IJsonApiNegotiationOptions`). Rewriting it on the request is what lets the validation above pass and the global
+   * interceptor serialize the response as JSON:API.
    */
-  private static defaultAcceptToJsonApi(request: Request): void {
+  private relaxAccept(request: IncomingMessage): void {
+    const { noPreferenceAsJsonApi = false, plainJsonAsJsonApi = false } = this.options.negotiation ?? {};
+
     const accept = request.headers.accept?.trim().toLowerCase();
 
     const noPreference = accept === undefined || accept === '' || accept === '*/*';
 
     const plainJson = accept === 'application/json';
 
-    if (noPreference || plainJson) {
+    if ((noPreference && noPreferenceAsJsonApi) || (plainJson && plainJsonAsJsonApi)) {
       request.headers.accept = JSON_API_MEDIA_TYPE;
     }
   }
 
-  private static hasRequestBody(request: Request): boolean {
+  private static hasRequestBody(request: JsonApiRequest): boolean {
     const contentLength = request.headers['content-length'];
 
     const hasContentLength = typeof contentLength === 'string' && Number.parseInt(contentLength, 10) > 0;
@@ -106,7 +155,7 @@ export class JsonApiIncomingHeadersGuard implements CanActivate {
       return true;
     }
 
-    const body: unknown = request.body;
+    const { body } = request;
 
     if (body === undefined || body === null) {
       return false;

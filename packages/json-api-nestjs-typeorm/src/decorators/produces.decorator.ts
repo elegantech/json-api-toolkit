@@ -8,6 +8,7 @@ import { ProducesGuard } from '#/guards/produces.guard.js';
  * document, a file, a plain-text probe.
  *
  * - `JsonApiInterceptor` passes its response through untouched, even when the client asks for `application/vnd.api+json`.
+ * - `JsonApiIncomingHeadersGuard` stands aside, so such a route can live under `@JsonApiController` too.
  * - `ProducesGuard` answers `406` when the request's `Accept` does not admit `mediaType`.
  */
 export const Produces = (mediaType: string): ClassDecorator & MethodDecorator =>
