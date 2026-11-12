@@ -61,16 +61,12 @@ jobs:
       - name: Test
         run: nub run test
 
-  # The peer range says `^11 || ^12` while development happens on 12 alone, so this leg is
-  # what keeps the other half of that promise honest — the first consumer runs 11. It installs
-  # the versions committed in .github/nest-matrix/<major>.json (a map rather than the matrix
-  # value interpolated into every name, because @nestjs/mapped-types does not follow the Nest
-  # major), then builds and tests. Nest 12 is not listed: the `ci` job above already covers it
-  # as shipped, against the frozen lockfile.
-  #
-  # `nub install` here resolves without the lockfile, which is why this is a separate job: the
-  # edit and the unfrozen install live in the runner and never reach the repo.
-  nest-compat:
+  # The published packages promise more than development runs: `engines.node >=24` while it happens
+  # on the Node pinned in .node-version, and `@nestjs/* ^11 || ^12` as peers while it happens on 12
+  # alone — and the first consumer runs 11. These legs keep both ranges honest by building and
+  # testing every other pair, down to the oldest stack a consumer can run. The pair development
+  # uses is excluded: the `ci` job above already covers it as shipped.
+  compat:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -78,28 +74,65 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        nest: ['11']
+        node: ['24', '26']
+        nest: ['11', '12']
+        exclude:
+          - node: '26'
+            nest: '12'
 
-    name: nest-${{ matrix.nest }}
+    name: node-${{ matrix.node }}-nest-${{ matrix.nest }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The committed pin is not this leg's Node, so setup-nub leaves Node alone: nub provisions the
+      # one the next step pins, on first use.
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
           nub-version: '^0.11.0'
+          provision-node: false
           cache: true
 
-      - name: Pin Nest ${{ matrix.nest }}
-        run: node scripts/use-nest-version.mjs ${{ matrix.nest }}
+      # nub runs the project's pin whatever Node is on PATH, so the leg moves the pin in its own
+      # checkout, with the command development uses. The pin only names the major: the exact
+      # release nub resolves is kept for the turbo cache key below.
+      - name: Pin Node ${{ matrix.node }}
+        id: node
+        run: |
+          nub node pin ${{ matrix.node }}
+          echo "version=$(nub -p process.version)" >> "$GITHUB_OUTPUT"
 
-      # Unfrozen on purpose: the pinned majors are not what nub.lock resolves. `strict-peer-dependencies`
-      # stays on, so an install that cannot satisfy this package's declared peer range fails here —
-      # which makes the install itself part of the test.
+      # Nest 12 is what nub.lock ships, so it has no map and installs frozen. The other majors take
+      # the versions committed in .github/nest-matrix/<major>.json (a map rather than the matrix
+      # value interpolated into every name, because @nestjs/mapped-types does not follow the Nest
+      # major). Like the Node pin, the edit and the lockfile it rewrites live in the runner and
+      # never reach the repo.
+      - name: Pin Nest ${{ matrix.nest }}
+        if: matrix.nest != '12'
+        run: nub scripts/use-nest-version.mjs ${{ matrix.nest }}
+
+      # Once Nest is pinned, nub.lock no longer matches. `--fix-lockfile` keeps every version it pins
+      # and re-resolves only what the pin moved, so the leg differs from the shipped tree in Nest
+      # alone; `--no-frozen-lockfile` would re-resolve every dependency.
+      # `strict-peer-dependencies` stays on, so an install that cannot satisfy the package's declared
+      # peer range fails here — which makes the install itself part of the test. So does
+      # `engine-strict`: a dependency that needs a newer Node than the leg's fails here too.
       - name: Install deps
-        run: nub install --no-frozen-lockfile
+        run: nub install ${{ matrix.nest != '12' && '--fix-lockfile' || '--frozen-lockfile' }}
+
+      # One cache per leg, keyed on the exact Node release and the Nest major: a leg replays only
+      # results it produced on the same stack. turbo hashes .node-version, which keeps the majors
+      # apart, and the key does the same for the releases of one major. It does not start like the
+      # `ci` job's, whose restore key would otherwise pick these up.
+      - name: Cache turbo
+        uses: actions/cache@v6
+        with:
+          path: .turbo
+          key: ${{ runner.os }}-compat-node-${{ steps.node.outputs.version }}-nest-${{ matrix.nest }}-turbo-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-compat-node-${{ steps.node.outputs.version }}-nest-${{ matrix.nest }}-turbo-
 
       # Typechecks everything that ships (tsconfig.build.json excludes the specs) and emits the dist
       # the DI canary loads.

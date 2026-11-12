@@ -9,7 +9,7 @@ Guidance for AI agents working in the Elegant JSON:API Toolkit monorepo (package
 ## Operational rules
 
 - **Use nub for everything you run.** `nub install`, `nub run <script>`, `nubx <bin>` instead of `npx`/`pnpm exec`, `nub view <pkg> <field>` for registry queries. npm/yarn are blocked (`preinstall` guard); pnpm is not used or needed: `nub.lock` keeps pnpm’s lockfile format, but nothing shells out to pnpm. Git hooks and CI run through nub too.
-- **Node 26 is required for development.** If the shell's default Node differs, `nub node install` provisions the right one from `.node-version`. Published packages may support older Node versions (support matrix pending — see CONTRIBUTING.md → "Versioning & publishing"): do not assume Node-26-only APIs inside `packages/*` without checking that package's `engines`.
+- **Node 26 is required for development.** If the shell's default Node differs, `nub node install` provisions the right one from `.node-version`. Published packages support older Node versions (`engines.node >=24`, run by the Node 24 legs of CI — see CONTRIBUTING.md → "Compatibility matrix"): do not assume Node-26-only APIs inside `packages/*` without checking that package's `engines`.
 - **English only** in code, comments, docs, and commit messages — this repo will be public.
 - **Conventional Commits**, enforced by `commitlint` on the `commit-msg` hook.
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly.
