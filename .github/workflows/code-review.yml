@@ -22,7 +22,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.9.7'
+          nub-version: '^0.11.0'
           cache: true
 
       - name: Install deps
@@ -89,7 +89,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.9.7'
+          nub-version: '^0.11.0'
           cache: true
 
       - name: Pin Nest ${{ matrix.nest }}
