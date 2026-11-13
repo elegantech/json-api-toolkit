@@ -39,10 +39,10 @@
   "devDependencies": {
     "@shared/tsconfigs": "workspace:*",
     "@types/node": "catalog:",
-    "@types/qs": "^6.14.0",
+    "@types/qs": "catalog:",
     "@types/supertest": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "qs": "^6.14.0",
+    "qs": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

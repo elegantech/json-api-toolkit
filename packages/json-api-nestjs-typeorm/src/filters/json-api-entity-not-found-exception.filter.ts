@@ -69,10 +69,9 @@ export interface IEntityNotFoundErrorLike {
  *
  * A runtime tree can end up with two physical copies of `typeorm` (a prune that re-resolves an optional peer
  * differently for some importers materialises the same version twice), and then the class object this package imports
- * is not the one the DataSource throws: `@Catch(EntityNotFoundError)` silently stops matching and every 404 leaves as a
- * 500. `name` is a getter over `constructor.name` in TypeORM's error base, so it identifies the error across instances;
- * the two fields are checked so an unrelated error that happens to carry the name is not dressed up as a missing
- * resource.
+ * is not the one the DataSource throws: `@Catch(EntityNotFoundError)` silently stops matching and every 404 leaves as a 500.
+ * `name` is a getter over `constructor.name` in TypeORM's error base, so it identifies the error across instances; the
+ * two fields are checked so an unrelated error that happens to carry the name is not dressed up as a missing resource.
  */
 export const isEntityNotFoundError = (exception: unknown): exception is IEntityNotFoundErrorLike =>
   exception instanceof Error &&
