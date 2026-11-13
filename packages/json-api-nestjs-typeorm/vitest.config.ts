@@ -2,7 +2,7 @@ import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  // Disable Vitest 4's default oxc transformation; SWC below handles decorator metadata.
+  // Disable Vitest's default oxc transformation; SWC below handles decorator metadata.
   oxc: false,
   resolve: {
     tsconfigPaths: true,

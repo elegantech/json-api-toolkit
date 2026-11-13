@@ -45,11 +45,12 @@
     "qs": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
     "supertest": "^7.0.0",
-    "vitest": "^4.0.0"
+    "vitest": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "supertest": {

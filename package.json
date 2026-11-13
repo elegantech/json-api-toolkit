@@ -9,13 +9,14 @@
     ],
     "catalog": {
       "typescript": "^7.0.2",
-      "vitest": "^4.1.12",
-      "@vitest/coverage-v8": "^4.1.12",
+      "vitest": "^5.1.0",
+      "@vitest/coverage-v8": "^5.1.0",
       "@types/node": "26",
       "supertest": "^7.3.2",
       "@types/supertest": "^7.2.1",
       "qs": "^6.17.1",
-      "@types/qs": "^6.15.1"
+      "@types/qs": "^6.15.1",
+      "vite": "^8.3.8"
     },
     "catalogs": {
       "ts6": {

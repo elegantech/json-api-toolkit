@@ -23,40 +23,41 @@ expect.extend(toolkitMatchers);
 export { jsonApiMatchers, toolkitMatchers };
 
 declare module 'vitest' {
-  interface Matchers<T> {
+  // eslint-disable-next-line @typescript-eslint/naming-convention, unused-imports/no-unused-vars -- an augmentation must repeat Vitest's type parameters verbatim (TS2428)
+  interface Matchers<R, T> {
     /**
      * Passes when the received value is a valid top-level JSON:API document.
      */
-    toBeJsonApiDocument(options?: ValidateOptions): T;
+    toBeJsonApiDocument(options?: ValidateOptions): R;
 
     /**
      * Passes when the received value is a valid JSON:API resource object.
      */
-    toBeJsonApiResourceObject(options?: ValidateOptions): T;
+    toBeJsonApiResourceObject(options?: ValidateOptions): R;
 
     /**
      * Passes when the received value is a valid JSON:API resource identifier object.
      */
-    toBeJsonApiResourceIdentifier(options?: ValidateOptions): T;
+    toBeJsonApiResourceIdentifier(options?: ValidateOptions): R;
 
     /**
      * Passes when the received value is a JSON:API error envelope; expected partials must each match one error.
      */
-    toHaveJsonApiErrors(expected?: ReadonlyArray<Partial<IJsonApiError>>): T;
+    toHaveJsonApiErrors(expected?: ReadonlyArray<Partial<IJsonApiError>>): R;
 
     /**
      * Passes when the received header string or `headers`-bearing response carries the JSON:API media type.
      */
-    toHaveJsonApiContentType(options?: ValidateOptions): T;
+    toHaveJsonApiContentType(options?: ValidateOptions): R;
 
     /**
      * Passes when the received document has top-level pagination links matching the expectation.
      */
-    toHavePaginationLinks(expected?: PaginationLinksExpectation): T;
+    toHavePaginationLinks(expected?: PaginationLinksExpectation): R;
 
     /**
      * Passes when the received document or meta object carries the toolkit pagination meta (a toolkit convention).
      */
-    toHaveJsonApiPaginationMeta(expected?: JsonApiPaginationMetaExpectation): T;
+    toHaveJsonApiPaginationMeta(expected?: JsonApiPaginationMetaExpectation): R;
   }
 }
