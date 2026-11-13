@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **[Nub](https://nubjs.com/)** (required) — the contributor toolchain for this repo. One binary that augments Node: provisions the right Node version (`nub node install`, reads `.node-version`), installs dependencies (`nub install`, against `nub.lock`), runs scripts (`nub run <script>`) and executes bins (`nubx <bin>`). Everything internal — git hooks, script chains, CI (`nubjs/setup-nub`) — runs through nub. Install: `curl -fsSL https://nubjs.com/install.sh | bash`.
-- **Node.js `>= 26`** — the exact release is pinned in `.node-version` (`nub node pin <version>` moves it), so local and CI run the same one; `nub node install` provisions it automatically. nub only provisions Node for the processes it runs, not for your shell, so `.nvmrc` is a symlink to `.node-version`: nvm and the IDEs that call the shell's `node` follow the same pin. This is a **development** requirement only: published packages will declare their own Node support range (see below).
+- **Node.js `>= 26`** — the exact release is pinned in `.node-version` (`nub node pin <version>` moves it), so local and CI run the same one; `nub node install` provisions it automatically. nub only provisions Node for the processes it runs, not for your shell, so `.nvmrc` is a symlink to `.node-version`: nvm and the IDEs that call the shell's `node` follow the same pin. This is a **development** requirement only: published packages declare their own Node support range, and so does the root `engines` (see below).
 - **[portless](https://www.npmjs.com/package/portless)** — named `https://*.localhost` URLs for dev servers. A pinned devDependency, installed with the repo deps: nothing to set up globally.
 
 The project declares nub as its package manager (`packageManager` pins the exact release and `devEngines.packageManager` the accepted range; `nub pm pin <version>` moves both, and the `nub-version` of the CI workflows follows them), so the workspace globs and the dependency catalogs live in the root `package.json` under `workspaces`, and the lockfile is `nub.lock` — still pnpm's v9 format, just under nub's name. Running pnpm directly here is refused by design (`ERR_PNPM_OTHER_PM_EXPECTED`); `nub pm use pnpm` reverses the switch completely if it ever needs to. (This only applies to working on this repo: to simply **use** the published packages in your own project, any package manager works — npm, pnpm, yarn, bun.)
@@ -15,6 +15,8 @@ nub install
 ```
 
 `prepare` installs the [Husky](https://typicode.github.io/husky/) git hooks.
+
+If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build script nobody has decided on: since nub 0.10 that stops the install instead of printing a warning ([Unapproved build scripts](https://nubjs.com/docs/install#unapproved-build-scripts)). Review what the script runs, then approve it with `nub approve-builds <pkg>` or deny it with `nub approve-builds '!<pkg>'`; the decision is recorded in `allowScripts` in the root `package.json` and is committed with the dependency. Do not work around it with `strictDepBuilds=false`, which brings the warning back and leaves scripts undecided, nor with `--ignore-scripts`, which also skips `prepare`.
 
 ## Repository layout
 
@@ -121,20 +123,34 @@ chore: initialize monorepo tooling
 
 The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → eslint → oxfmt/prettier over staged files) and `commit-msg` runs commitlint.
 
-## Nest compatibility matrix
+## Compatibility matrix
 
-`@elegantech/json-api-nestjs-typeorm` declares `@nestjs/* ^11 || ^12` as peers but develops against 12. A second CI job (`nest-${major}`) installs the versions committed in `.github/nest-matrix/<major>.json` and runs the build and the suite against them, so the other half of that range is checked rather than assumed. Nest 12 is not listed there — the main `ci` job already covers it as shipped, against the frozen lockfile.
+The published packages promise more than development runs: `engines.node >=24` while it happens on the Node pinned in `.node-version`, and `@nestjs/* ^11 || ^12` as peers of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, crosses `matrix.node` with `matrix.nest` and runs the build and the suite on each pair (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed, down to the oldest stack a consumer can run. The pair development uses is excluded — the main `ci` job already covers it as shipped. Supporting another major means adding one entry to its axis.
 
-The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major means adding one JSON file and one entry to the job's `matrix.nest`. A devDependency a leg cannot install maps to `null` there, and the leg drops it: `@nestjs/platform-node` exists from Nest 12 on, so the 11 leg goes without it.
+Each leg keeps its own turbo cache, keyed on its exact Node release and its Nest major, so a leg replays only results it produced on the same stack.
+
+### Nest
+
+Nest 12 is what `nub.lock` ships, so its legs install against the frozen lockfile. The other majors install the versions committed in `.github/nest-matrix/<major>.json` with `--fix-lockfile`: nub keeps every version the lockfile pins and re-resolves only Nest and what it brings, so a leg differs from the shipped tree in Nest alone.
+
+The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major also means adding its JSON file. A devDependency a leg cannot install maps to `null` there, and the leg drops it: `@nestjs/platform-node` exists from Nest 12 on, so the 11 legs go without it.
 
 The HTTP specs run once per supported adapter, `HTTP_ADAPTERS` in `src/test-support/http-adapters.ts`. `adapterUnavailable()` skips the `@nestjs/platform-node` runs where it is not installed, and `createHttpApplication()` loads that adapter only when asked, so the specs still load without it.
 
 Tests of a capability only a newer Nest offers are gated with `nestOlderThan(major)` from `src/test-support/nest-version.ts` (`describe.skipIf` / `it.skipIf`), which also makes that surface explicit. The gate is version-based on purpose: a capability probe would quietly skip on a supported version where the capability broke.
 
-To reproduce a leg locally, `node scripts/use-nest-version.mjs 11 && nub install --no-frozen-lockfile`. That edits `package.json` and resolves a different `nub.lock`, so restore both with `git checkout` and reinstall when done — in CI the edit lives and dies in the runner.
+To reproduce a Nest leg locally, `node scripts/use-nest-version.mjs 11 && nub install --fix-lockfile`. That edits `package.json` and rewrites `nub.lock`, so restore both with `git checkout` and reinstall when done — in CI the edit lives and dies in the runner.
+
+### Node
+
+nub runs the project's pin whatever Node is on `PATH`, so each leg moves the pin in its own checkout: `nub node pin <major>` rewrites `.node-version`, and nub provisions that Node on first use. Nothing else changes for the leg, and turbo hashes `.node-version`, so it never replays what the committed pin produced. The pin of a leg only names the major, which is why the turbo cache key also carries the exact release.
+
+The root `engines.node` is the range the packages declare, not the development Node, which the pin already carries. `engine-strict` checks it on every install, the legs' included: a dependency that needs a newer Node than the leg's fails the install there.
+
+To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nub run test`. That edits `.node-version`, so restore it with `git checkout` when done — in CI the edit lives and dies in the runner.
 
 ## Versioning & publishing
 
 Deliberately **not configured yet** — the release workflow (changesets, semantic-release, etc.) is still to be decided. Do not add version-bumping tooling without discussing it first.
 
-The **Node support range of published packages** is also pending: Node 26 is only what we develop on. When that matrix is decided, each package declares its own `engines`, and the shared tsconfigs (`target`/`lib`, currently `ESNext`) plus oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node.
+The **Node support range of published packages** is `>=24`: each package declares it in its own `engines`, and the Node 24 legs of the `compat` CI job run the suite on it (see "Compatibility matrix"). Node 26 is only what we develop on, and the static checks still follow it: the shared tsconfigs (`target`/`lib`, currently `ESNext`), `@types/node` (currently `26`) and oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node. Until then, a Node-26-only API in `packages/*` only surfaces when the suite exercises it on those legs.
