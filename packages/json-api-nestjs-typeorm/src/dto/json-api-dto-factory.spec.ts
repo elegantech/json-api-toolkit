@@ -208,11 +208,11 @@ describe('the resource object — `@RelationId` FK mirrors are not attributes', 
   });
 });
 
+const relationshipsOf = (dto: ClassType<unknown>): string[] => openApiKeys(documentSchema(dto, 'RelationshipsDto'));
+
 describe('field access on relationships', () => {
   it('declares a relation only in the documents its access allows', () => {
     clearJsonApiDtoCache(Account);
-
-    const relationshipsOf = (dto: ClassType<unknown>): string[] => openApiKeys(documentSchema(dto, 'RelationshipsDto'));
 
     // `readOnly: 'onUpdate'` — settable when the resource is created...
     expect(relationshipsOf(getJsonApiCreateDto(Account))).toContain('origin');
@@ -670,6 +670,15 @@ const modelProperty = (dto: ClassType<unknown>, key: string): { required?: boole
     | { required?: boolean; nullable?: boolean }
     | undefined;
 
+/**
+ * What `@ApiProperty` recorded for the `data` member of the `gizmo` relationship in `dto`.
+ */
+const linkageOf = (dto: ClassType<unknown>): { nullable?: boolean } | undefined => {
+  const relationship = openApiProperty(documentSchema(dto, 'RelationshipsDto'), 'gizmo')?.type?.();
+
+  return modelProperty(relationship as ClassType<unknown>, 'data');
+};
+
 describe('required relationships', () => {
   it('documents the relationship and its container as required', () => {
     const create = getJsonApiCreateDto(Gadget, { requiredRelationships: ['gizmo'] });
@@ -691,12 +700,6 @@ describe('required relationships', () => {
 
   it('documents the linkage of a required to-one as not nullable', () => {
     clearJsonApiDtoCache(Gadget);
-
-    const linkageOf = (dto: ClassType<unknown>): { nullable?: boolean } | undefined => {
-      const relationship = openApiProperty(documentSchema(dto, 'RelationshipsDto'), 'gizmo')?.type?.();
-
-      return modelProperty(relationship as ClassType<unknown>, 'data');
-    };
 
     expect(linkageOf(getJsonApiCreateDto(Gadget, { requiredRelationships: ['gizmo'] }))?.nullable).toBeUndefined();
 

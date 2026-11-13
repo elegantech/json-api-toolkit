@@ -176,7 +176,7 @@ export const buildJsonApiQueryParamsDecorators = (
   if (options.isCollection) {
     const filterColumns = columns.filter((column) => access(column).filterable);
 
-    const sortValues = columns.filter((column) => access(column).sortable).flatMap((column) => [column, `-${column}`]);
+    const sortValues = columns.flatMap((column) => (access(column).sortable ? [column, `-${column}`] : []));
 
     decorators.push(
       ApiQuery({
