@@ -65,13 +65,21 @@ Where a resource states, once, what may be read, what may be written and what ma
 
 ```ts
 interface IJsonApiResourceFieldOptions {
-  /** Omitted from serialized responses (on a relation: no linkage, no `included`, not includable). */
+  /**
+   * Omitted from serialized responses (on a relation: no linkage, no `included`, not includable).
+   */
   hidden?: true;
-  /** `true` = never writable · `'onUpdate'` = settable on create, immutable afterwards. */
+  /**
+   * `true` = never writable · `'onUpdate'` = settable on create, immutable afterwards.
+   */
   readOnly?: true | 'onUpdate';
-  /** Refused in `filter[...]`. */
+  /**
+   * Refused in `filter[...]`.
+   */
   filterable?: false;
-  /** Refused in `sort`. */
+  /**
+   * Refused in `sort`.
+   */
   sortable?: false;
 }
 ```

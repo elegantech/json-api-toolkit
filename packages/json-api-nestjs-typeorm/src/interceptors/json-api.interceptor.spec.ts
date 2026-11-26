@@ -409,14 +409,14 @@ describe('JsonApiInterceptor', () => {
     expect(anonymous.data.attributes).toEqual({ locale: 'none' });
   });
 
-  it('fails as a server error when the query parser left a bracketed parameter flat', () => {
-    // What Express 5's default `simple` parser makes of `?page[number]=2`.
-    const flat = () => run(post, '/posts?page[number]=2', { 'page[number]': '2' });
+  // What Express 5's default `simple` parser makes of `?page[number]=2`.
+  const runWithFlatPageNumber = () => run(post, '/posts?page[number]=2', { 'page[number]': '2' });
 
-    expect(flat).toThrow(/'page\[number\]'.*query parser/u);
+  it('fails as a server error when the query parser left a bracketed parameter flat', () => {
+    expect(runWithFlatPageNumber).toThrow(/'page\[number\]'.*query parser/u);
 
     // Not an HttpException: the global filter answers it as a 500 without the message, and logs the message.
-    expect(flat).not.toThrow(HttpException);
+    expect(runWithFlatPageNumber).not.toThrow(HttpException);
   });
 
   describe('@Produces()', () => {

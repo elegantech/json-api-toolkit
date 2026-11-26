@@ -290,6 +290,22 @@ describe('field documentation — completed from the CLI plugin JSDoc', () => {
   });
 });
 
+const generatedSchema = (
+  document: OpenAPIObject,
+  name: string
+): { properties?: Record<string, IDocumentedProperty>; required?: string[] } => {
+  const schema = document.components?.schemas?.[name];
+
+  if (!schema) {
+    throw new Error(`No ${name} schema in the generated document.`);
+  }
+
+  return schema as { properties?: Record<string, IDocumentedProperty>; required?: string[] };
+};
+
+const schemaProperties = (document: OpenAPIObject, name: string): Record<string, IDocumentedProperty> =>
+  generatedSchema(document, name).properties ?? {};
+
 // End to end through `SwaggerModule.createDocument`, the only place that proves the
 // precedence: Swagger merges a class's metadata factory *under* its `@ApiProperty`.
 describe('field documentation — in the generated OpenAPI document', () => {
@@ -342,22 +358,6 @@ describe('field documentation — in the generated OpenAPI document', () => {
       await app.close();
     }
   };
-
-  const generatedSchema = (
-    document: OpenAPIObject,
-    name: string
-  ): { properties?: Record<string, IDocumentedProperty>; required?: string[] } => {
-    const schema = document.components?.schemas?.[name];
-
-    if (!schema) {
-      throw new Error(`No ${name} schema in the generated document.`);
-    }
-
-    return schema as { properties?: Record<string, IDocumentedProperty>; required?: string[] };
-  };
-
-  const schemaProperties = (document: OpenAPIObject, name: string): Record<string, IDocumentedProperty> =>
-    generatedSchema(document, name).properties ?? {};
 
   it('publishes the declaration over the JSDoc, and the JSDoc where nothing is declared', async () => {
     attachPluginMetadata(Memo, {
