@@ -74,9 +74,15 @@ const methodsIfLayerMatches = (layer: unknown, path: string): readonly string[] 
     return [];
   }
 
-  const matches: unknown = Reflect.apply(match, layer, [path]);
+  // `router` before 2.3 answers `true` for a match; from 2.3 on, it answers the match itself (an object). Both answer
+  // `false` otherwise.
+  const matches = (candidate: string): boolean => {
+    const result: unknown = Reflect.apply(match, layer, [candidate]);
 
-  if (matches !== true || Reflect.apply(match, layer, [CATCH_ALL_PROBE]) === true) {
+    return result === true || isObjectLike(result);
+  };
+
+  if (!matches(path) || matches(CATCH_ALL_PROBE)) {
     return [];
   }
 

@@ -13,6 +13,14 @@ const fakeLayer = (path: string, methods: Record<string, boolean>): unknown => (
   match: (candidate: string) => candidate === path,
 });
 
+/**
+ * A route layer of `router` 2.3 and later, whose `match()` answers the match itself instead of `true`.
+ */
+const fakeLayerWithMatchObject = (path: string, methods: Record<string, boolean>): unknown => ({
+  route: { path, methods },
+  match: (candidate: string) => (candidate === path ? { params: {}, path, keys: [], pattern: path } : false),
+});
+
 const appWithRoutes = (...layers: unknown[]): unknown => ({ router: { stack: layers } });
 
 const expressAdapter = (application: unknown): IHttpAdapterLike => ({
@@ -85,6 +93,24 @@ describe('allowedMethodsForPath', () => {
       };
 
       const adapter = expressAdapter(appWithRoutes(catchAll, fakeLayer('/v1/units', { get: true })));
+
+      expect(allowedMethodsForPath(adapter, '/v1/units')).toEqual(['GET', 'HEAD', 'OPTIONS']);
+
+      expect(allowedMethodsForPath(adapter, '/nope')).toEqual([]);
+    });
+
+    it('reads the match object that `router` 2.3 answers in place of `true`', () => {
+      const catchAll = {
+        route: { path: '/{*path}', methods: { get: true, post: true, put: true } },
+        match: (candidate: string) => ({
+          params: { path: [candidate] },
+          path: candidate,
+          keys: ['path'],
+          pattern: '/{*path}',
+        }),
+      };
+
+      const adapter = expressAdapter(appWithRoutes(catchAll, fakeLayerWithMatchObject('/v1/units', { get: true })));
 
       expect(allowedMethodsForPath(adapter, '/v1/units')).toEqual(['GET', 'HEAD', 'OPTIONS']);
 
