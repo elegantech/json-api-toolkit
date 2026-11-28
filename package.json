@@ -71,14 +71,14 @@
   "devEngines": {
     "packageManager": {
       "name": "nub",
-      "version": "^0.11.0",
+      "version": "^0.11.3",
       "onFail": "ignore"
     }
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "nub@0.11.0",
+  "packageManager": "nub@0.11.3",
   "allowScripts": {
     "@scarf/scarf": false,
     "@swc/core": true
