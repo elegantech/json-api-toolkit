@@ -31,6 +31,8 @@ export default defineConfig({
       version: '>=26.0.0',
     },
   },
+  // `.local/` is already in `.gitignore`, but that only keeps it out of a run over the whole repo: an editor passes the
+  // path of the open file, and only this pattern excludes it there.
   ignorePatterns: [
     '**/dist/**',
     '**/node_modules/**',
@@ -38,6 +40,7 @@ export default defineConfig({
     '**/.output/**',
     '**/coverage/**',
     '**/.cache/**',
+    '.local/**',
   ],
   rules: {
     'constructor-super': 'error',

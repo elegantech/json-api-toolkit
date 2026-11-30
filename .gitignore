@@ -42,3 +42,6 @@ Thumbs.db
 .tmp
 .temp
 *.pem
+
+# Local working files: reference material, dumps, notes, temporary output. Never versioned
+/.local/

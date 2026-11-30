@@ -27,6 +27,14 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 | `packages/@shared/*`         | Private internal packages — never published                    |
 | `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                     |
 
+## Local files
+
+`.local/` holds what helps the work but does not belong in the repo: reference material, dumps, notes, temporary output. That way none of it ends up in folders outside the project or loose in the tree.
+
+- Git ignores it whole.
+- The linters and formatters leave it alone, also when an editor hands them the path of an open file: whatever is copied there stays as it is.
+- It belongs to each machine. Nothing versioned (code, docs, scripts) references its content: what someone else needs to work goes in the repo.
+
 ## Everyday scripts
 
 | Script                | What it does                                        |
