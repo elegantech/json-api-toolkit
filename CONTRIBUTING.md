@@ -27,6 +27,14 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 | `packages/@shared/*`         | Private internal packages — never published                    |
 | `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                     |
 
+## Local files
+
+`.local/` holds what helps the work but does not belong in the repo: reference material, dumps, notes, temporary output. That way none of it ends up in folders outside the project or loose in the tree.
+
+- Git ignores it whole.
+- The linters and formatters leave it alone, also when an editor hands them the path of an open file: whatever is copied there stays as it is.
+- It belongs to each machine. Nothing versioned (code, docs, scripts) references its content: what someone else needs to work goes in the repo.
+
 ## Everyday scripts
 
 | Script                | What it does                                        |
@@ -110,13 +118,26 @@ Apps wire portless through their own `package.json`:
 
 This repo follows [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint (`commit-msg` hook). Write commits — and everything else in this repo — **in English**.
 
+The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary has to read on its own, in a changelog and in `git log --oneline`:
+
+- **It stands alone in a list of changes.** When the detail does not fit meaningfully, the summary generalizes and the body gives the detail.
+- **It completes "If applied, this commit will …"** ([the imperative test](https://cbea.ms/git-commit/#imperative)): every type but `fix` starts with an imperative verb.
+- **A `fix` names the defect with a noun phrase**, because the type already supplies the verb: what was failing, as seen by whoever hit it. It never names the solution nor narrates in the past tense; how it is fixed goes in the body.
+- **Headline style:** no articles that add nothing.
+
+- ✅ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix`
+- ❌ `fix(nestjs-typeorm): read the global prefix in the 405 check` (names the solution)
+- ❌ `fix(nestjs-typeorm): 405 was answered as 404 under a global prefix` (narrates in the past)
+
+The body is optional and concise: it gives the why and what the diff does not show, without listing the changes. The detail goes in the docs and in the pull request description.
+
 Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
 Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
 
 ```
 feat(core): support sparse fieldset types
-fix(nestjs-typeorm): handle null relationships in included resources
+fix(nestjs-typeorm): crash on null relationships in included resources
 docs(testing): document pagination matchers
 chore: initialize monorepo tooling
 ```

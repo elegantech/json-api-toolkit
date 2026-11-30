@@ -58,6 +58,9 @@ export default {
   arrowParens: 'always',
   printWidth: 120,
   endOfLine: 'lf',
+  // Markdown: one line per paragraph, as in oxfmt. It also decides tables wider than `printWidth`: both tools print
+  // them compact under `never` and aligned otherwise, so a mismatch here turns every wide table red in `lint:format`.
+  proseWrap: 'never',
 
   xmlWhitespaceSensitivity: 'preserve',
 

@@ -12,7 +12,9 @@ export default defineConfig({
   // Ignore sources, read by default: .gitignore (root + nested) and .prettierignore (SHARED
   // formatter ignores — Prettier reads it too). Oxfmt-only exclusions would go here in
   // `ignorePatterns`; Prettier-only ones live in prettier.config.ts as requirePragma overrides.
-  ignorePatterns: [],
+  // `.local/` is in `.gitignore`, which keeps it out of a run over the whole repo, but oxfmt still formats a path it is
+  // handed explicitly (an editor's format-on-save), so material copied there would be rewritten.
+  ignorePatterns: ['.local/**'],
   singleQuote: true,
   printWidth: 120,
   trailingComma: 'es5',

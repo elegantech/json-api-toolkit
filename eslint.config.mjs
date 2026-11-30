@@ -16,7 +16,15 @@ import tseslint from 'typescript-eslint';
  */
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/node_modules/**', '**/.turbo/**', '**/.output/**', '**/coverage/**', '**/.cache/**'],
+    ignores: [
+      '**/dist/**',
+      '**/node_modules/**',
+      '**/.turbo/**',
+      '**/.output/**',
+      '**/coverage/**',
+      '**/.cache/**',
+      '.local/**',
+    ],
   },
   {
     files: ['**/*.{ts,tsx,mts,cts}'],
