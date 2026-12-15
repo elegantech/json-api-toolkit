@@ -2,6 +2,7 @@
   "name": "@elegantech/json-api-core",
   "version": "0.0.0",
   "description": "Framework-agnostic JSON:API types, constants and utilities, plus the Elegant toolkit filter dialect.",
+  "license": "MIT",
   "files": [
     "dist"
   ],
