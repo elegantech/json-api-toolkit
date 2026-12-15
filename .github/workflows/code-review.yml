@@ -141,3 +141,32 @@ jobs:
 
       - name: Test
         run: nub run test
+
+  # A pull request that changes what a package ships has to say how it moves the version. The
+  # comparison is against the base branch, hence the full history. The version pull request is
+  # exempt: it is the one that consumes the changesets.
+  changeset:
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'changeset-release/')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup nub
+        uses: nubjs/setup-nub@v0
+        with:
+          nub-version: '^0.11.3'
+          cache: true
+
+      - name: Install deps
+        run: nub install --frozen-lockfile
+
+      - name: Check changesets
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: nubx changeset status --since="origin/$BASE_REF"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs the publishable packages as tarballs into the given destination
 # directory. Used to smoke-test the packages inside consumer projects
-# (installed via `file:` + overrides) before any registry publishing exists.
+# (installed via `file:` + overrides) without publishing them.
 #
 # Usage (from the repo root, after `nub run build`):
 #   sh scripts/pack-into.sh /path/to/consumer/vendor/elegantech

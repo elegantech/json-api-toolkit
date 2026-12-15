@@ -97,6 +97,7 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 1. Create `packages/<name>/package.json` with `"name": "@elegantech/<name>"`, `"type": "module"`, and the standard scripts (`build`, `test`, `lint:types` at minimum) so [Turborepo](https://turborepo.dev/) picks them up.
 2. Deps shared by more than one workspace package belong in `workspaces.catalog` in the root `package.json`; single-consumer deps are pinned in the package itself.
 3. Task logic lives in packages; the root `package.json` only delegates via `turbo run <task>`.
+4. A package meant for npm also declares `license`, `repository` (with its `directory`) and `publishConfig.access`, and carries its own copy of `LICENSE`: a tarball takes that file from the package directory, not from the root.
 
 ## Dev servers (portless)
 
@@ -133,7 +134,7 @@ The body is optional and concise: it gives the why and what the diff does not sh
 
 Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
-Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
+Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `changesets`/`husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
 
 ```
 feat(core): support sparse fieldset types
@@ -172,6 +173,27 @@ To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nu
 
 ## Versioning & publishing
 
-Deliberately **not configured yet** — the release workflow (changesets, semantic-release, etc.) is still to be decided. Do not add version-bumping tooling without discussing it first.
+Versions, changelogs and releases are managed with [Changesets](https://changesets.dev). The `@elegantech/*` packages are [linked](https://changesets.dev/guide/linked-packages): each one is released only when it changes, and a package that is released takes the highest version in the group, so equal numbers were released together.
+
+**Changesets.** A pull request that changes what a package ships — its `src` outside the tests, its `package.json` or its README — includes a changeset: a file in `.changeset/` that names the affected packages, the bump of each and a summary written for whoever reads the changelog. `nubx changeset` writes it interactively; writing the file by hand is the same thing.
+
+```md
+---
+'@elegantech/json-api-core': minor
+---
+
+Add cursor pagination helpers.
+```
+
+- A change that needs no release (a dev dependency, a refactor with no visible effect) takes an empty changeset: `nubx changeset --empty`.
+- Before 1.0 a breaking change is a `minor`, and nothing is a `major`: that bump would release `1.0.0`.
+- The `changeset` CI job fails a pull request that changes a package without one.
+
+**Releases.** On every push to `main` the `Changesets` workflow does one of two things. While changesets are pending, it opens or updates the pull request `chore(changesets): apply changesets`, which applies them: it bumps the versions, writes each `CHANGELOG.md` and deletes the changeset files. Once that pull request is merged, it publishes the versions npm does not have yet, tags them (`<package>@<version>`) and creates their GitHub releases. So merging that pull request is what releases: never edit a `version` or a `CHANGELOG.md` by hand.
+
+**nub.** Changesets does not support nub yet, which explains two pieces:
+
+- `lerna.json` exists only so that Changesets finds the workspace packages; nothing else reads it. Its globs mirror `workspaces.packages` in the root `package.json`.
+- Publishing goes through `nub run release:publish` (`nub publish -r`, then `changeset git-tag`), never `changeset publish`: that one packs with npm, which ships the `workspace:` and `catalog:` specifiers unresolved.
 
 The **Node support range of published packages** is `>=24`: each package declares it in its own `engines`, and the Node 24 legs of the `compat` CI job run the suite on it (see "Compatibility matrix"). Node 26 is only what we develop on, and the static checks still follow it: the shared tsconfigs (`target`/`lib`, currently `ESNext`), `@types/node` (currently `26`) and oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node. Until then, a Node-26-only API in `packages/*` only surfaces when the suite exercises it on those legs.

@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "description": "Framework-agnostic JSON:API types, constants and utilities, plus the Elegant toolkit filter dialect.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elegantech/json-api-toolkit.git",
+    "directory": "packages/json-api-core"
+  },
   "files": [
     "dist"
   ],
@@ -33,6 +38,9 @@
       "types": "./dist/utils/index.d.ts",
       "default": "./dist/utils/index.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
