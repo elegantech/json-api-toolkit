@@ -20,8 +20,12 @@ jobs:
       id-token: write # npm trusted publishing
 
     steps:
+      # The whole history: each changelog entry takes its section from the commit that added the
+      # changeset.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # No store cache in the job that publishes: a restored cache is input this run did not
       # produce.
@@ -36,11 +40,13 @@ jobs:
 
       # With changesets on the branch, opens or updates the version pull request. Without them —
       # which is the push that merges that pull request — runs the publish script, then pushes the
-      # tags it reports and creates their GitHub releases. The script is ours because Changesets
-      # would publish with npm, which ships `workspace:` and `catalog:` specifiers unresolved.
+      # tags it reports and creates their GitHub releases. Both scripts are ours: the version one
+      # also groups the changelog entries into sections, and Changesets would publish with npm,
+      # which ships `workspace:` and `catalog:` specifiers unresolved.
       - name: Version or publish
         uses: changesets/action@v2
         with:
+          version-script: nub run release:version
           publish-script: nub run release:publish
           commit-message: 'chore(changesets): apply changesets'
           pr-title: 'chore(changesets): apply changesets'

@@ -65,8 +65,8 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 
 ### Releases
 
-- A change to what a package ships (its `src` outside the tests, its `package.json`, its README) adds a changeset in the same pull request; one that needs no release adds an empty changeset. Before 1.0 a breaking change is a `minor`, never a `major`.
-- Never edit a package's `version` or `CHANGELOG.md`, and never version, publish or tag by hand (`changeset version`, `nub publish`, `nub run release:publish`): the `Changesets` workflow does it when the user merges the `chore(changesets): apply changesets` pull request ([CONTRIBUTING → Versioning & publishing](./CONTRIBUTING.md#versioning--publishing)).
+- A change to what a package ships (its `src` outside the tests, its `package.json`, its README) adds a changeset, committed with the change it describes: the type of that commit decides the section of the changelog entry. One that needs no release adds an empty changeset. Before 1.0 a breaking change is a `minor`, never a `major`.
+- Never edit a package's `version` or `CHANGELOG.md`, and never version, publish or tag by hand (`changeset version`, `nub publish`, `nub run release:version`, `nub run release:publish`): the `Changesets` workflow does it when the user merges the `chore(changesets): apply changesets` pull request ([CONTRIBUTING → Versioning & publishing](./CONTRIBUTING.md#versioning--publishing)).
 
 ### Formatter split (the non-obvious part)
 
@@ -84,7 +84,7 @@ packages/
 └── @shared/tsconfigs/        # private shared TypeScript configs
 apps/        # empty: reserved for dev servers, demos and playgrounds
 docs/        # design notes (see the index below)
-scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs)
+scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections)
 .github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```
