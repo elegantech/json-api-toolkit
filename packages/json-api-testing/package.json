@@ -2,7 +2,22 @@
   "name": "@elegantech/json-api-testing",
   "version": "0.1.0",
   "description": "Testing utilities for JSON:API services: spec validators, throwing assertions, Vitest/Jest matchers, a typed query-string builder and a supertest agent for the Elegant toolkit filter dialect.",
+  "keywords": [
+    "jest",
+    "json-api",
+    "jsonapi",
+    "matchers",
+    "supertest",
+    "testing",
+    "validators",
+    "vitest"
+  ],
+  "homepage": "https://github.com/elegantech/json-api-toolkit/tree/main/packages/json-api-testing#readme",
+  "bugs": {
+    "url": "https://github.com/elegantech/json-api-toolkit/issues"
+  },
   "license": "MIT",
+  "author": "Nelson Martell",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/elegantech/json-api-toolkit.git",
