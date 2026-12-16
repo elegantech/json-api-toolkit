@@ -15,11 +15,23 @@ jobs:
   version-or-publish:
     runs-on: ubuntu-26.04
     permissions:
-      contents: write # the version commit, the tags and the GitHub releases
-      pull-requests: write # the version pull request
+      contents: read # the checkout
       id-token: write # npm trusted publishing
 
     steps:
+      # The version pull request, its commit, the tags and the GitHub releases are written as the
+      # release app, not with the workflow's own token: GitHub holds back the workflows of a pull
+      # request that token opens, so the checks of the version pull request would wait for someone
+      # to approve them by hand.
+      - name: Create the release app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       # The whole history: each changelog entry takes its section from the commit that added the
       # changeset.
       - name: Checkout
@@ -46,6 +58,7 @@ jobs:
       - name: Version or publish
         uses: changesets/action@v2
         with:
+          github-token: ${{ steps.app-token.outputs.token }}
           version-script: nub run release:version
           publish-script: nub run release:publish
           commit-message: 'chore(changesets): apply changesets'

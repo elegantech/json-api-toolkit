@@ -193,6 +193,8 @@ Add cursor pagination helpers.
 
 **Releases.** On every push to `main` the `Changesets` workflow does one of two things. While changesets are pending, it opens or updates the pull request `chore(changesets): apply changesets`, which applies them: it bumps the versions, writes each `CHANGELOG.md` and deletes the changeset files. Once that pull request is merged, it publishes the versions npm does not have yet, tags them (`<package>@<version>`) and creates their GitHub releases. So merging that pull request is what releases: never edit a `version` or a `CHANGELOG.md` by hand.
 
+**Credentials.** The workflow stores no token for npm: each package names it as a trusted publisher on npm, so a package added to the workspace needs a first release published by hand and its own trusted publisher before the workflow can release it. On GitHub it writes the pull request, the tags and the releases as a GitHub App installed on the repository, whose client ID is in the `RELEASE_APP_CLIENT_ID` variable and whose private key is in the `RELEASE_APP_PRIVATE_KEY` secret: GitHub holds back the workflows of a pull request opened with the workflow's own token, and the checks of the version pull request would wait for a manual approval.
+
 **nub.** Changesets does not support nub yet, which explains two pieces:
 
 - `lerna.json` exists only so that Changesets finds the workspace packages; nothing else reads it. Its globs mirror `workspaces.packages` in the root `package.json`.
