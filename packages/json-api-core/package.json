@@ -2,7 +2,20 @@
   "name": "@elegantech/json-api-core",
   "version": "0.1.0",
   "description": "Framework-agnostic JSON:API types, constants and utilities, plus the Elegant toolkit filter dialect.",
+  "keywords": [
+    "filters",
+    "json-api",
+    "jsonapi",
+    "pagination",
+    "types",
+    "typescript"
+  ],
+  "homepage": "https://github.com/elegantech/json-api-toolkit/tree/main/packages/json-api-core#readme",
+  "bugs": {
+    "url": "https://github.com/elegantech/json-api-toolkit/issues"
+  },
   "license": "MIT",
+  "author": "Nelson Martell",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/elegantech/json-api-toolkit.git",
