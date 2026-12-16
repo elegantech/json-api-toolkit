@@ -1,0 +1,46 @@
+name: Changesets
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One run at a time, and never cancelled: a publish stopped half way leaves the registry and the
+# tags out of step.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  version-or-publish:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write # the version commit, the tags and the GitHub releases
+      pull-requests: write # the version pull request
+      id-token: write # npm trusted publishing
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # No store cache in the job that publishes: a restored cache is input this run did not
+      # produce.
+      - name: Setup nub
+        uses: nubjs/setup-nub@v0
+        with:
+          nub-version: '^0.11.3'
+          cache: false
+
+      - name: Install deps
+        run: nub install --frozen-lockfile
+
+      # With changesets on the branch, opens or updates the version pull request. Without them —
+      # which is the push that merges that pull request — runs the publish script, then pushes the
+      # tags it reports and creates their GitHub releases. The script is ours because Changesets
+      # would publish with npm, which ships `workspace:` and `catalog:` specifiers unresolved.
+      - name: Version or publish
+        uses: changesets/action@v2
+        with:
+          publish-script: nub run release:publish
+          commit-message: 'chore(changesets): apply changesets'
+          pr-title: 'chore(changesets): apply changesets'

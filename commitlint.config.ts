@@ -23,10 +23,11 @@ const SCOPED_PATHS: Readonly<Record<string, readonly string[]>> = {
 const EXTRA_SCOPES: readonly string[] = ['agents', 'deps', 'workspace'];
 
 // Tool scopes for repo tooling, each restricted to the commit types that fit the tool's
-// purpose (lint/format tools → chore/style; the build orchestrator → build; git hooks and
-// dev servers → chore). These commits are not part of package releases — they exist for a
-// general development changelog. Never enforced by path.
+// purpose (lint/format tools → chore/style; the build orchestrator → build; git hooks, dev
+// servers and the release tool → chore). These commits are not part of package releases —
+// they exist for a general development changelog. Never enforced by path.
 const TOOL_SCOPE_TYPES: Readonly<Record<string, readonly string[]>> = {
+  changesets: ['chore'],
   commitlint: ['chore', 'style'],
   eslint: ['chore', 'style'],
   husky: ['chore'],

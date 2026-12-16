@@ -2,6 +2,12 @@
   "name": "@elegantech/json-api-nestjs-typeorm",
   "version": "0.0.0",
   "description": "JSON:API server implementation for NestJS 11/12 + TypeORM: decorators, serializer interceptor, query translation, runtime Swagger DTOs and CRUD bases.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elegantech/json-api-toolkit.git",
+    "directory": "packages/json-api-nestjs-typeorm"
+  },
   "files": [
     "dist"
   ],
@@ -69,6 +75,9 @@
       "types": "./dist/validators/index.d.ts",
       "default": "./dist/validators/index.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
