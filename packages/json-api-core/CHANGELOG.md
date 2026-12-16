@@ -1,5 +1,11 @@
 # @elegantech/json-api-core
 
+## 0.1.1
+
+### Other Changes
+
+- Add `keywords`, `author`, `homepage` and `bugs` to the package manifest. ([`43c3716`](https://github.com/elegantech/json-api-toolkit/commit/43c371640154aae19419622f1130423d2e115886))
+
 ## 0.1.0
 
 ### Features
