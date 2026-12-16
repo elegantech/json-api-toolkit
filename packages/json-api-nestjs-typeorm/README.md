@@ -394,3 +394,7 @@ The catch-all filter is the right place for this because Nest runs only the firs
 ## Sub-path exports
 
 `/base`, `/decorators`, `/dto`, `/entity`, `/errors`, `/filters`, `/guards`, `/interceptors`, `/pipes`, `/query`, `/types`, `/utils`, `/validators` — see the JSDoc table in the package root barrel for contents.
+
+## License
+
+Licensed under the [MIT License](./LICENSE).

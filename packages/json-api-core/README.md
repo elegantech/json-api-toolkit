@@ -45,3 +45,7 @@ Operators: `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$like`, `$ilike`, `$in`,
 
 - `@elegantech/json-api-nestjs-typeorm` — the NestJS 11/12 + TypeORM server implementation.
 - `@elegantech/json-api-testing` — spec validators, `expect` matchers and query builders for tests.
+
+## License
+
+Licensed under the [MIT License](./LICENSE).
