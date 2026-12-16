@@ -3,7 +3,7 @@
   "baseBranch": "main",
   "access": "public",
   "format": "oxfmt",
-  "changelog": "@changesets/cli/changelog",
+  "changelog": ["../scripts/changelog.mjs", { "repo": "elegantech/json-api-toolkit" }],
   "commit": false,
   "linked": [["@elegantech/*"]],
   "updateInternalDependencies": "patch",
