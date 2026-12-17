@@ -102,6 +102,26 @@ export const getColumnTypeMap = (entityClass: ClassType<object>): Map<string, un
  */
 export const isUuidColumnType = (type: unknown): boolean => typeof type === 'string' && type.toLowerCase() === 'uuid';
 
+const INTEGER_COLUMN_TYPES = new Set([
+  'bigint',
+  'int',
+  'int2',
+  'int4',
+  'int64',
+  'int8',
+  'integer',
+  'mediumint',
+  'smallint',
+  'tinyint',
+]);
+
+/**
+ * True when a TypeORM column type denotes an integer column. `Number` counts: TypeORM records it for a column declared
+ * without a type, `@PrimaryGeneratedColumn()` among them, and such a column is an integer by default.
+ */
+export const isIntegerColumnType = (type: unknown): boolean =>
+  type === Number || (typeof type === 'string' && INTEGER_COLUMN_TYPES.has(type.toLowerCase()));
+
 /**
  * Property names of the entity's Postgres array columns (`array: true`).
  */

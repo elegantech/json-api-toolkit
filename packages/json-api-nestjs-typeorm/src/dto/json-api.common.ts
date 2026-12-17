@@ -1,10 +1,13 @@
 import { Reflector } from '@nestjs/core';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
 import { Transform, type TransformFnParams } from 'class-transformer';
 import {
   Allow,
+  IsNotEmpty,
   IsOptional,
+  IsString,
   IsUUID,
+  Matches,
   Validate,
   ValidateIf,
   ValidatorConstraint,
@@ -16,6 +19,7 @@ import type { ClassType, JsonApiResourceMetadata, ResourceClass } from '@elegant
 
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import { Nested, NestedArray } from '#/utils/class-validator-decorators.js';
+import { type ResourceIdFormat, resolveResourceIdFormat } from '#/utils/resource-id-format.js';
 
 const reflector = new Reflector();
 
@@ -125,9 +129,10 @@ export const allowJsonApiMembers = (prototype: object, members: readonly string[
  * default and is validated.
  */
 export abstract class JsonApiResourceIdentifierDto<TType extends string = string> {
-  @IsUUID()
+  @IsString()
+  @IsNotEmpty()
   @IsOptional()
-  @ApiProperty({ required: false, type: 'string', format: 'uuid' })
+  @ApiProperty({ required: false, type: 'string' })
   id?: string;
 
   @Validate(MatchesResourceTypeConstraint)
@@ -187,6 +192,42 @@ const setClassName = (target: AnyConstructor, name: string): void => {
 };
 
 /**
+ * Digits, with an optional sign: how a document spells the id of a resource keyed by an integer.
+ */
+const INTEGER_ID_PATTERN = /^-?\d+$/;
+
+/**
+ * How each id format is validated and documented, beyond the non-empty string `JsonApiResourceIdentifierDto` asks for.
+ */
+const ID_FORMAT_RULES: Readonly<
+  Record<Exclude<ResourceIdFormat, 'string'>, { validator: PropertyDecorator; schema: ApiPropertyOptions }>
+> = {
+  integer: {
+    validator: Matches(INTEGER_ID_PATTERN, { message: '$property must be an integer, written as a string' }),
+    schema: { pattern: INTEGER_ID_PATTERN.source },
+  },
+  uuid: { validator: IsUUID(), schema: { format: 'uuid' } },
+};
+
+/**
+ * Narrows the `id` of an identifier class to the format of the resource it names. A key that is plain text needs no
+ * more than what `JsonApiResourceIdentifierDto` already asks for.
+ */
+const restrictIdFormat = (prototype: object, entityClass: ResourceClass): void => {
+  const format = resolveResourceIdFormat(entityClass);
+
+  if (format === 'string') {
+    return;
+  }
+
+  const { validator, schema } = ID_FORMAT_RULES[format];
+
+  validator(prototype, 'id');
+
+  ApiProperty({ required: false, type: 'string', ...schema } as ApiPropertyOptions)(prototype, 'id');
+};
+
+/**
  * Builds a concrete `JsonApiResourceIdentifierDto` subclass bound to a given entity. Used by the relationship DTO
  * factories.
  */
@@ -211,6 +252,8 @@ export function buildJsonApiResourceIdentifierDtoClass<TEntity extends object>(
     default: metadata.resourceType,
     type: 'string',
   })(ResourceIdentifierDto.prototype, 'type');
+
+  restrictIdFormat(ResourceIdentifierDto.prototype, entityClass);
 
   allowJsonApiMembers(ResourceIdentifierDto.prototype, ['meta']);
 
@@ -296,6 +339,8 @@ export function buildOneToOneDataDtoClass<TAttributes, TEntity extends object>(
 
     static override resourceEntity = entityClass;
   }
+
+  restrictIdFormat(OneToOneDataDto.prototype, entityClass);
 
   setClassName(OneToOneDataDto, `${entityClass.name}OneToOneDataDto`);
 

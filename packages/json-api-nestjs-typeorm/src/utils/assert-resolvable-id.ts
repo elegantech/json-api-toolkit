@@ -3,9 +3,8 @@ import { EntityNotFoundError } from 'typeorm';
 
 import type { ClassType } from '@elegantech/json-api-core';
 
-import { findEntityColumnMetadata } from '#/entity/entity-introspection.js';
-
 import { getJsonApiResourceMetadata } from './json-api-resource-type.js';
+import { resolveResourceIdFormat } from './resource-id-format.js';
 
 /**
  * Refuses — as a `404` — an id that the entity's `uuid` primary key could never hold. A no-op when the key is not a
@@ -18,25 +17,16 @@ import { getJsonApiResourceMetadata } from './json-api-resource-type.js';
  * nested route, before its existence check.
  *
  * Reads the `@JsonApiResource` metadata for the id property name so the raised `EntityNotFoundError` names the same
- * criteria a real lookup would have used. That name is a plain `string`, hence the standalone
- * `findEntityColumnMetadata` — no base class and no `keyof`-typed lookup involved.
+ * criteria a real lookup would have used.
  */
 export const assertResolvableId = (entityClass: ClassType<object>, id: string | number): void => {
-  const idPropertyName = getJsonApiResourceMetadata(entityClass)?.idPropertyName ?? 'id';
-
-  const primaryColumn = findEntityColumnMetadata(entityClass, idPropertyName);
-
-  if (!primaryColumn) {
-    return;
-  }
-
-  const isUuidColumn = primaryColumn.options.type === 'uuid' || primaryColumn.options.generated === 'uuid';
-
-  if (!isUuidColumn) {
+  if (resolveResourceIdFormat(entityClass) !== 'uuid') {
     return;
   }
 
   if (typeof id !== 'string' || !isUUID(id)) {
+    const idPropertyName = getJsonApiResourceMetadata(entityClass)?.idPropertyName ?? 'id';
+
     throw new EntityNotFoundError(entityClass, { [idPropertyName]: id });
   }
 };
