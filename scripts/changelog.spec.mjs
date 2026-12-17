@@ -35,13 +35,13 @@ describe('releaseLine', () => {
 
   it('sends a type without a section of its own to the other changes', () => {
     const line = releaseLine({
-      summary: 'Reword the README.',
+      summary: 'Add keywords to the manifest.',
       bump: 'patch',
       repo,
-      commitSubject: 'docs(core): reword',
+      commitSubject: 'chore(core): add keywords',
     });
 
-    assert.equal(line, '- <!-- section:other --> Reword the README.');
+    assert.equal(line, '- <!-- section:other --> Add keywords to the manifest.');
   });
 
   it('does not take a sentence with a colon for a type', () => {
@@ -155,6 +155,29 @@ describe('groupSections', () => {
 
   it('leaves a changelog without tagged entries as it is', () => {
     assert.equal(groupSections(grouped), grouped);
+  });
+
+  it('gives these commit types a section, and groups the rest at the end', () => {
+    const types = ['ci', 'test', 'chore', 'style', 'docs', 'build', 'refactor', 'revert', 'perf', 'fix', 'feat'];
+
+    const entries = types.map((type) =>
+      releaseLine({ summary: `From ${type}.`, bump: 'patch', repo, commitSubject: `${type}(core): x` })
+    );
+
+    const headings = groupSections(['## 1.0.1', '', '### Patch Changes', '', ...entries, ''].join('\n'))
+      .split('\n')
+      .filter((line) => line.startsWith('### '));
+
+    assert.deepEqual(headings, [
+      '### Features',
+      '### Bug Fixes',
+      '### Performance Improvements',
+      '### Reverts',
+      '### Code Refactoring',
+      '### Build System',
+      '### Documentation',
+      '### Other Changes',
+    ]);
   });
 
   it('files an entry without a tag under the other changes', () => {
