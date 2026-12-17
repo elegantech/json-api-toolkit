@@ -171,6 +171,14 @@ The root `engines.node` is the range the packages declare, not the development N
 
 To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nub run test`. That edits `.node-version`, so restore it with `git checkout` when done — in CI the edit lives and dies in the runner.
 
+## Conformance suite
+
+`packages/json-api-nestjs-typeorm/src/conformance/` checks the server over HTTP against [JSON:API 1.1](https://jsonapi.org/format/1.1/): every MUST and SHOULD that applies to it, on each supported adapter. Each block is named after the section of the specification it checks.
+
+- **A rule the server does not meet yet is marked with `it.fails`**, and the title of the test names the issue that tracks it. The fix removes the marker in the same change: Vitest fails a marked test that passes, so none is left behind.
+- **Run a test without the marker before adding it.** `it.fails` accepts any error, including a mistake in the test itself.
+- **The database is a real PostgreSQL in memory** ([PGlite](https://pglite.dev/)), reached through the `pg` driver, so there is nothing to install or start. Any other spec that needs one can use `createTestDatabase()`, in `src/test-support/pglite-data-source.ts`.
+
 ## Versioning & publishing
 
 Versions, changelogs and releases are managed with [Changesets](https://changesets.dev). The `@elegantech/*` packages are [linked](https://changesets.dev/guide/linked-packages): each one is released only when it changes, and a package that is released takes the highest version in the group, so equal numbers were released together.
