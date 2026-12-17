@@ -26,6 +26,9 @@ const SECTIONS = [
   ['fix', 'Bug Fixes'],
   ['perf', 'Performance Improvements'],
   ['revert', 'Reverts'],
+  ['refactor', 'Code Refactoring'],
+  ['build', 'Build System'],
+  ['docs', 'Documentation'],
   ['other', 'Other Changes'],
   ['dependencies', 'Dependencies'],
 ];
@@ -33,7 +36,7 @@ const SECTIONS = [
 /**
  * Commit types that have a section of their own; every other type goes to "Other Changes".
  */
-const TYPES_WITH_SECTION = new Set(['feat', 'fix', 'perf', 'revert']);
+const TYPES_WITH_SECTION = new Set(['feat', 'fix', 'perf', 'revert', 'refactor', 'build', 'docs']);
 
 const CONVENTIONAL_HEADER =
   /^(?<type>build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([^)]*\))?!?:\s+(?<subject>.+)$/;
