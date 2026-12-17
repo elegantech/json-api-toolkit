@@ -16,7 +16,7 @@ Requires Node.js >= 24.
 
 Every sub-path is also re-exported from the package root.
 
-- `@elegantech/json-api-core/types` — document shapes (`IJsonApiSingleResponse`, `IJsonApiMultipleResponse`, `IJsonApiResourceData`, relationships, links), `ResourceClass` / `ClassType` constructor types, legacy body types.
+- `@elegantech/json-api-core/types` — document shapes (`IJsonApiSingleResponse`, `IJsonApiMultipleResponse`, `IJsonApiResourceData`, relationships, links), `ResourceClass` / `ClassType` constructor types.
 - `@elegantech/json-api-core/resource` — `JsonApiResourceMetadata`, the normalized per-resource configuration model attached by framework decorators.
 - `@elegantech/json-api-core/errors` — `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`.
 - `@elegantech/json-api-core/query` — the filter dialect: `FILTER_OPERATORS`, `FilterOp`, grammar predicates (`isValidJsonApiFilter`, `isOperatorObject`, `isPlainObject`), sparse-fieldset / filter param types.
