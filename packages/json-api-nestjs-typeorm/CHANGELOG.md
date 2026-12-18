@@ -1,5 +1,20 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.2.0
+
+### Bug Fixes
+
+- Stop rejecting integer ids in request documents. Every id had to be a UUID, so a resource with an integer key could not be updated with a valid document, and no relationship could point at it. Ids now follow the primary key of their resource: a UUID for a `uuid` column, an integer written as a string for an integer one, any non-empty string otherwise. The OpenAPI schemas say the same. ([`f736876`](https://github.com/elegantech/json-api-toolkit/commit/f7368763a9a3632ce8c8bf47612b9fbd962b5947))
+- Stop answering `500` to sparse fieldsets when the query DTO is imported as a type. `@JsonApiCollectionQueryParams` and `@JsonApiResourceQueryParams` took the class to validate from the decorator metadata, which holds `Object` for a class imported with `import type`, so the query reached the handler neither validated nor transformed: `fields` and an invalid `page` answered `500`, and unknown parameters were ignored. They now validate against `JsonApiQueryParamsDto` and `JsonApiSingleQueryParamsDto` in that case, and a subclass declared on the parameter is still used as is. ([`5510f4b`](https://github.com/elegantech/json-api-toolkit/commit/5510f4b09e660b7729720e8fe28d4ef1fae85635))
+
+### Code Refactoring
+
+- Remove `normalizeLegacyBody` from `/utils` and the legacy body types from `/types`. Nothing in the package used them: a request body has to be a JSON:API document, or a raw one declared with `@JsonApiRawBody()`. ([`f39810f`](https://github.com/elegantech/json-api-toolkit/commit/f39810f5bf17fd48b9d280581ed092cfaf25ebaf))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.2.0
+
 ## 0.1.1
 
 ### Other Changes
