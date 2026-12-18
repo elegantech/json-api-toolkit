@@ -586,7 +586,7 @@ describe('`null` on a non-nullable column', () => {
 });
 
 describe('an update reads a missing attribute as unchanged', () => {
-  // JSON:API 1.2: an attribute missing from a `PATCH` keeps its current value,
+  // JSON:API 1.1: an attribute missing from a `PATCH` keeps its current value,
   // so the update cannot demand what the entity requires on create.
   it('accepts an update without a required attribute', () => {
     expect(attributeErrors({ enabled: true })).not.toContain('size');

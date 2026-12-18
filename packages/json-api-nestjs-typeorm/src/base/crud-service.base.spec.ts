@@ -1,3 +1,5 @@
+import type { HttpException } from '@nestjs/common';
+
 import 'reflect-metadata';
 import {
   Column,
@@ -14,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 // Through `#/` like the base itself, so both read the same decorator's metadata.
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 
+import { isEntityNotFoundError } from '../filters/json-api-entity-not-found-exception.filter.js';
 import { CrudServiceBase } from './crud-service.base.js';
 
 @Entity('scoped_accounts')
@@ -194,6 +197,36 @@ describe('CrudServiceBase with a caller scope', () => {
   });
 });
 
+describe('CrudServiceBase.update', () => {
+  const OTHER_ACCOUNT_ID = '0192f0c2-0000-7000-8000-000000000002';
+
+  it('answers 409 to a document that names another resource, before reading anything', async () => {
+    const { manager, findOneByOrFail } = recordingManager();
+
+    const refusal = (await new AccountsService(manager)
+      .update(ACCOUNT_ID, { data: { type: 'scoped-accounts', id: OTHER_ACCOUNT_ID } })
+      .catch((error: unknown) => error)) as HttpException;
+
+    expect(refusal.getStatus()).toBe(409);
+
+    expect(refusal.getResponse()).toMatchObject({
+      errors: [{ status: '409', code: 'json-api/RESOURCE_ID_MISMATCH', source: { pointer: '/data/id' } }],
+    });
+
+    expect(findOneByOrFail).not.toHaveBeenCalled();
+  });
+
+  it('updates the resource the document names', async () => {
+    const { manager, findOneByOrFail } = recordingManager();
+
+    await new AccountsService(manager).update(ACCOUNT_ID, {
+      data: { type: 'scoped-accounts', id: ACCOUNT_ID, attributes: { name: 'Bo' } },
+    });
+
+    expect(findOneByOrFail.mock.calls[0]?.[1]).toEqual({ id: ACCOUNT_ID });
+  });
+});
+
 describe('CrudServiceBase.assertReachable', () => {
   it('asks whether a row within the scope exists, without loading it', async () => {
     const { manager, exists, findOneOrFail } = recordingManager();
@@ -231,10 +264,14 @@ describe('CrudServiceBase.assertReachable', () => {
     expect(hard.exists.mock.calls[0]?.[1]).toEqual({ where: { id: ACCOUNT_ID } });
   });
 
+  // Recognised by its shape, like the filter that answers it does: the rule that raises it is reached through `#/`, and
+  // the test runner may load the `typeorm` of that copy apart from the one this file imports.
   it('refuses a malformed id as not found, before querying', async () => {
     const { manager, exists } = recordingManager();
 
-    await expect(new AccountsService(manager).assertReachable('not-a-uuid')).rejects.toThrow(EntityNotFoundError);
+    const refusal = await new AccountsService(manager).assertReachable('not-a-uuid').catch((error: unknown) => error);
+
+    expect(isEntityNotFoundError(refusal)).toBe(true);
 
     expect(exists).not.toHaveBeenCalled();
   });
