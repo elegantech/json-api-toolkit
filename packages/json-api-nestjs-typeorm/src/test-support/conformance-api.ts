@@ -6,6 +6,8 @@ import { IsNumberString } from 'class-validator';
 import supertest, { type Response } from 'supertest';
 import { EntityManager } from 'typeorm';
 
+import type { JsonApiQueryParamsDto, JsonApiSingleQueryParamsDto } from '#/dto/json-api-query-params.dto.js';
+
 // Through `#/`, like everything the conformance application takes from this package: one copy of it, the built one.
 import { CrudControllerBase } from '#/base/crud-controller.base.js';
 import { CrudServiceBase } from '#/base/crud-service.base.js';
@@ -30,7 +32,6 @@ import {
   getJsonApiResourceIdentifierDto,
   getJsonApiUpdateDto,
 } from '#/dto/json-api-dto-factory.js';
-import { JsonApiQueryParamsDto, JsonApiSingleQueryParamsDto } from '#/dto/json-api-query-params.dto.js';
 import { buildToManyRelationshipDtoClass } from '#/dto/json-api.common.js';
 import { JsonApiModule } from '#/json-api.module.js';
 
@@ -45,12 +46,6 @@ import {
 } from './conformance-resources.js';
 import { createHttpApplication, type HttpAdapterName } from './http-adapters.js';
 import { createTestDatabase, type ITestDatabase } from './pglite-data-source.js';
-
-// Validation reads the class of a parameter at runtime. Extending the query DTOs uses them as values, so their import
-// cannot become a type-only one, which would turn the validation of the query off without a word.
-class CollectionQueryDto extends JsonApiQueryParamsDto {}
-
-class ResourceQueryDto extends JsonApiSingleQueryParamsDto {}
 
 class CreateArticleDto extends getJsonApiCreateDto(Article) {}
 
@@ -103,14 +98,14 @@ class ArticlesController extends CrudControllerBase<Article, ArticlesService> {
   }
 
   @JsonApiFetchResourceCollection(Article)
-  findAll(@JsonApiCollectionQueryParams(Article) queryParams: CollectionQueryDto): Promise<object> {
+  findAll(@JsonApiCollectionQueryParams(Article) queryParams: JsonApiQueryParamsDto): Promise<object> {
     return this.service.findAll({ queryParams });
   }
 
   @JsonApiFetchResource(Article)
   findOne(
     @Param('article') id: string,
-    @JsonApiResourceQueryParams(Article) queryParams: ResourceQueryDto
+    @JsonApiResourceQueryParams(Article) queryParams: JsonApiSingleQueryParamsDto
   ): Promise<object> {
     return this.service.findOne(id, { queryParams });
   }
@@ -118,7 +113,7 @@ class ArticlesController extends CrudControllerBase<Article, ArticlesService> {
   @JsonApiCreateResource(Article)
   create(
     @JsonApiBody() body: CreateArticleDto,
-    @JsonApiResourceQueryParams(Article) queryParams: ResourceQueryDto
+    @JsonApiResourceQueryParams(Article) queryParams: JsonApiSingleQueryParamsDto
   ): Promise<object> {
     return this.service.create(body, { queryParams });
   }
@@ -127,7 +122,7 @@ class ArticlesController extends CrudControllerBase<Article, ArticlesService> {
   update(
     @Param('article') id: string,
     @JsonApiBody() body: UpdateArticleDto,
-    @JsonApiResourceQueryParams(Article) queryParams: ResourceQueryDto
+    @JsonApiResourceQueryParams(Article) queryParams: JsonApiSingleQueryParamsDto
   ): Promise<object> {
     return this.service.update(id, body, { queryParams });
   }
@@ -175,7 +170,7 @@ class CommentsController extends CrudControllerBase<Comment, CommentsService> {
   @JsonApiFetchResource(Comment)
   findOne(
     @Param('comment') id: string,
-    @JsonApiResourceQueryParams(Comment) queryParams: ResourceQueryDto
+    @JsonApiResourceQueryParams(Comment) queryParams: JsonApiSingleQueryParamsDto
   ): Promise<object> {
     return this.service.findOne(id, { queryParams });
   }
@@ -190,7 +185,7 @@ class CategoriesController extends CrudControllerBase<Category, CategoriesServic
   @JsonApiFetchResource(Category)
   findOne(
     @Param('category') id: string,
-    @JsonApiResourceQueryParams(Category) queryParams: ResourceQueryDto
+    @JsonApiResourceQueryParams(Category) queryParams: JsonApiSingleQueryParamsDto
   ): Promise<object> {
     return this.service.findOne(id, { queryParams });
   }
