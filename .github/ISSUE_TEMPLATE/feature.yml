@@ -3,9 +3,11 @@ description: Something a package does not do yet.
 type: Feature
 body:
   - type: dropdown
-    id: package
+    id: packages
     attributes:
-      label: Package
+      label: Packages
+      description: The packages the feature belongs to.
+      multiple: true
       options:
         - '@elegantech/json-api-nestjs-typeorm'
         - '@elegantech/json-api-core'

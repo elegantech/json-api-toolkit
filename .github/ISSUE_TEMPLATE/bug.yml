@@ -1,22 +1,25 @@
 name: Bug report
-description: Something a package does wrong, or differently from the JSON:API specification.
+description: Something a package or the repository does wrong, or differently from the JSON:API specification.
 type: Bug
 body:
   - type: dropdown
-    id: package
+    id: packages
     attributes:
-      label: Package
+      label: Packages
+      description: The packages the bug is in. Choose "Repository" for CI, tooling or docs outside the packages.
+      multiple: true
       options:
         - '@elegantech/json-api-nestjs-typeorm'
         - '@elegantech/json-api-core'
         - '@elegantech/json-api-testing'
+        - Repository (CI, tooling, docs)
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version
-      description: The version of the package you have installed.
+      description: The installed version of each package you chose, or the commit of the repository.
     validations:
       required: true
   - type: textarea
