@@ -21,6 +21,16 @@ export interface IMapToJsonApiErrorsOptions {
   rawBody?: boolean;
 }
 
+/**
+ * What a class-validator constraint may set, through the `context` of its decorator, on the errors it raises. A failure
+ * that is not a validation failure names its own status and title: a resource object of a type the endpoint does not
+ * serve is a conflict (`409`).
+ */
+export interface IJsonApiErrorContext {
+  status?: HttpStatus;
+  title?: string;
+}
+
 export interface IMapStandardSchemaIssuesOptions extends IMapToJsonApiErrorsOptions {
   /**
    * The value that was validated. Used to echo the offending value under `meta.value`, so a schema-validated body
@@ -103,10 +113,12 @@ export const mapToJsonApiErrors = (
     }
 
     for (const [code, detail] of entries) {
+      const context = error.contexts?.[code] as IJsonApiErrorContext | undefined;
+
       const item: IJsonApiError = {
-        status: String(status),
+        status: String(context?.status ?? status),
         code,
-        title: 'Validation failed',
+        title: context?.title ?? 'Validation failed',
         detail,
         meta: { value: error.value ?? undefined },
       };

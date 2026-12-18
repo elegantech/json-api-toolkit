@@ -1,3 +1,4 @@
+import { HttpStatus } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ApiProperty, type ApiPropertyOptions } from '@nestjs/swagger';
 import { Transform, type TransformFnParams } from 'class-transformer';
@@ -15,6 +16,7 @@ import {
   type ValidatorConstraintInterface,
 } from 'class-validator';
 
+import type { IJsonApiErrorContext } from '#/utils/json-api-errors-mapper.js';
 import type { ClassType, JsonApiResourceMetadata, ResourceClass } from '@elegantech/json-api-core';
 
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
@@ -25,32 +27,56 @@ const reflector = new Reflector();
 
 type AnyConstructor = new (...args: never[]) => unknown;
 
-interface IResourceIdentifierConstructor {
+/**
+ * A DTO class bound to a resource: an identifier or a resource object.
+ */
+interface IResourceBoundConstructor {
   readonly resourceEntity?: ResourceClass;
   readonly resourceMetadata?: JsonApiResourceMetadata;
 }
 
-type ResourceIdentifierConstructorWithMetadata = AnyConstructor & IResourceIdentifierConstructor;
+type ResourceBoundConstructorWithMetadata = AnyConstructor & IResourceBoundConstructor;
 
-const isResourceIdentifierConstructor = (value: unknown): value is ResourceIdentifierConstructorWithMetadata =>
+const isResourceBoundConstructor = (value: unknown): value is ResourceBoundConstructorWithMetadata =>
   typeof value === 'function' && ('resourceEntity' in value || 'resourceMetadata' in value);
 
 const getResourceMetadata = (object: object): JsonApiResourceMetadata | undefined => {
   const constructor = object.constructor;
 
-  if (!isResourceIdentifierConstructor(constructor)) {
+  if (!isResourceBoundConstructor(constructor)) {
     return undefined;
   }
 
   return constructor.resourceMetadata;
 };
 
+/**
+ * The `@JsonApiResource` metadata of the entity a DTO class is bound to, for its static `resourceMetadata`.
+ */
+const getBoundResourceMetadata = (resourceEntity: ResourceClass | undefined): JsonApiResourceMetadata | undefined => {
+  if (!resourceEntity) {
+    return undefined;
+  }
+
+  const metadata = reflector.get(JsonApiResource, resourceEntity);
+
+  if (!metadata) {
+    throw new Error(`Resource metadata not found. Missing @JsonApiResource() decorator on ${resourceEntity.name}?`);
+  }
+
+  return metadata;
+};
+
+/**
+ * A `type` other than the resource's. Only a non-empty string is compared: a missing, empty or malformed `type` is left
+ * to the validators that require one, so it is not also reported as the wrong type.
+ */
 @ValidatorConstraint({ name: 'MatchesResourceType', async: false })
 export class MatchesResourceTypeConstraint implements ValidatorConstraintInterface {
   validate(value: unknown, args: ValidationArguments): boolean {
     const metadata = getResourceMetadata(args.object);
 
-    if (!metadata) {
+    if (!metadata || typeof value !== 'string' || value === '') {
       return true;
     }
 
@@ -146,7 +172,7 @@ export abstract class JsonApiResourceIdentifierDto<TType extends string = string
     if (typeof target === 'object' && target !== null) {
       const constructor = target.constructor;
 
-      if (isResourceIdentifierConstructor(constructor)) {
+      if (isResourceBoundConstructor(constructor)) {
         return constructor.resourceMetadata?.resourceType;
       }
     }
@@ -160,19 +186,36 @@ export abstract class JsonApiResourceIdentifierDto<TType extends string = string
   static resourceEntity?: ResourceClass;
 
   static get resourceMetadata(): JsonApiResourceMetadata | undefined {
-    if (!this.resourceEntity) {
-      return undefined;
-    }
+    return getBoundResourceMetadata(this.resourceEntity);
+  }
+}
 
-    const metadata = reflector.get(JsonApiResource, this.resourceEntity);
+/**
+ * How a resource object reports a `type` the endpoint does not serve: as a conflict, which the validation pipe answers
+ * with `409` and that error alone.
+ */
+const TYPE_CONFLICT: IJsonApiErrorContext = { status: HttpStatus.CONFLICT, title: 'Conflict' };
 
-    if (!metadata) {
-      throw new Error(
-        `Resource metadata not found. Missing @JsonApiResource() decorator on ${this.resourceEntity.name}?`
-      );
-    }
+/**
+ * Abstract resource object (JSON:API): the primary data of a document. Subclasses produced by
+ * `buildJsonApiResourceObjectDtoClass` bind a concrete entity to `resourceEntity` and declare the rules of `id`.
+ *
+ * It is not an identifier with more members. An identifier inside a relationship gets the resource's `type` when it
+ * leaves it out, while a resource object must name it, and a `type` the endpoint does not serve is a conflict, not a
+ * validation failure.
+ */
+export abstract class JsonApiResourceObjectDto {
+  @Validate(MatchesResourceTypeConstraint, { context: TYPE_CONFLICT })
+  @IsString()
+  @IsNotEmpty()
+  type!: string;
 
-    return metadata;
+  id?: string;
+
+  static resourceEntity?: ResourceClass;
+
+  static get resourceMetadata(): JsonApiResourceMetadata | undefined {
+    return getBoundResourceMetadata(this.resourceEntity);
   }
 }
 
@@ -226,6 +269,51 @@ const restrictIdFormat = (prototype: object, entityClass: ResourceClass): void =
 
   ApiProperty({ required: false, type: 'string', ...schema } as ApiPropertyOptions)(prototype, 'id');
 };
+
+/**
+ * Builds the base of the resource object a document carries as primary data, bound to `entityClass`: its `type` must be
+ * the resource's, and its `id` a non-empty string in the format of the resource's key. `idRequired` is `false` only for
+ * a document that creates the resource.
+ */
+export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
+  entityClass: ResourceClass<TEntity>,
+  options: { idRequired: boolean }
+): typeof JsonApiResourceObjectDto {
+  const metadata = reflector.get(JsonApiResource, entityClass);
+
+  if (!metadata) {
+    throw new Error(`Resource metadata not found. Missing @JsonApiResource() decorator on ${entityClass.name}?`);
+  }
+
+  class ResourceObjectDto extends JsonApiResourceObjectDto {
+    static override resourceEntity = entityClass;
+  }
+
+  const { prototype } = ResourceObjectDto;
+
+  ApiProperty({ type: 'string', enum: [metadata.resourceType] })(prototype, 'type');
+
+  IsString()(prototype, 'id');
+
+  IsNotEmpty()(prototype, 'id');
+
+  if (!options.idRequired) {
+    IsOptional()(prototype, 'id');
+  }
+
+  const format = resolveResourceIdFormat(entityClass);
+
+  const rules = format === 'string' ? undefined : ID_FORMAT_RULES[format];
+
+  rules?.validator(prototype, 'id');
+
+  ApiProperty({ required: options.idRequired, type: 'string', ...rules?.schema } as ApiPropertyOptions)(
+    prototype,
+    'id'
+  );
+
+  return ResourceObjectDto;
+}
 
 /**
  * Builds a concrete `JsonApiResourceIdentifierDto` subclass bound to a given entity. Used by the relationship DTO

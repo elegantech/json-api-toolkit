@@ -15,6 +15,11 @@ export const JSON_API_ERROR_CODES = {
    * absence is not a malformed request but one this caller may not make.
    */
   REQUIRED_FILTER: 'json-api/REQUIRED_FILTER',
+
+  /**
+   * An update whose `data.id` is not the id of the resource it updates (`409`); `source.pointer` is `/data/id`.
+   */
+  RESOURCE_ID_MISMATCH: 'json-api/RESOURCE_ID_MISMATCH',
 } as const;
 
 export type JsonApiErrorCode = (typeof JSON_API_ERROR_CODES)[keyof typeof JSON_API_ERROR_CODES];

@@ -3,6 +3,8 @@ import type { ValidationError } from 'class-validator';
 
 import {
   type ArgumentMetadata,
+  ConflictException,
+  type HttpException,
   HttpStatus,
   Injectable,
   Optional,
@@ -28,7 +30,8 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
    * **Not the response status.** A validation failure always answers HTTP 422, because the exception factory below
    * builds an `UnprocessableEntityException` regardless. Setting this to anything else therefore makes the document
    * disagree with the response it travels in — the spec defines `status` as "the HTTP status code applicable to this
-   * problem".
+   * problem". A resource object of a type the endpoint does not serve is not a validation failure: it answers `409`,
+   * and its error says so whatever this is.
    */
   errorStatus?: HttpStatus;
 
@@ -129,8 +132,16 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
     const delegate = new ValidationPipe({
       ...this.baseOptions,
-      exceptionFactory: (validationErrors: ValidationError[] = []): UnprocessableEntityException => {
+      exceptionFactory: (validationErrors: ValidationError[] = []): HttpException => {
         const errors = mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody });
+
+        // A document meant for another endpoint is answered as such: whatever else it gets wrong was judged against
+        // a resource it does not describe.
+        const conflicts = errors.filter((error) => error.status === String(HttpStatus.CONFLICT));
+
+        if (conflicts.length > 0) {
+          return new ConflictException({ errors: conflicts });
+        }
 
         return new UnprocessableEntityException({ errors });
       },

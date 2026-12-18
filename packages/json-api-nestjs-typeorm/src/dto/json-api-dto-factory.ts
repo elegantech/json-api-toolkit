@@ -28,10 +28,12 @@ import {
 import {
   allowJsonApiMembers,
   buildJsonApiResourceIdentifierDtoClass,
+  buildJsonApiResourceObjectDtoClass,
   buildToManyRelationshipDtoClass,
   buildToOneRelationshipDtoClass,
   DOCUMENT_MEMBERS,
   type JsonApiResourceIdentifierDto,
+  type JsonApiResourceObjectDto,
   RESOURCE_OBJECT_MEMBERS,
 } from './json-api.common.js';
 
@@ -114,14 +116,14 @@ export interface IJsonApiDtoOptions {
 /**
  * The write document a handler declares: `{ data: { type, id?, attributes?, relationships? } }`.
  */
-export type JsonApiWriteDto = ClassType<{ data: JsonApiResourceIdentifierDto }>;
+export type JsonApiWriteDto = ClassType<{ data: JsonApiResourceObjectDto }>;
 
 /**
  * The resource object as it is **served** (`data`), plus the models to register with `@ApiExtraModels` so Swagger can
  * resolve every `$ref` it points at.
  */
 export interface IJsonApiResourceObjectDto {
-  DataDto: typeof JsonApiResourceIdentifierDto;
+  DataDto: typeof JsonApiResourceObjectDto;
   ExtraModels: ClassType<unknown>[];
 }
 
@@ -251,7 +253,7 @@ const buildDocumentSchemas = (
   options: IJsonApiDtoOptions,
   nameSeed: string,
   kind: JsonApiDocumentKind
-): { DataDto: typeof JsonApiResourceIdentifierDto; extraModels: ClassType<unknown>[] } => {
+): { DataDto: typeof JsonApiResourceObjectDto; extraModels: ClassType<unknown>[] } => {
   const AttributesDto = buildAttributesDto(entity, options, nameSeed, kind);
 
   const required = new Set(options.requiredRelationships);
@@ -266,7 +268,7 @@ const buildDocumentSchemas = (
 
   assertRequiredRelationshipsDeclared(entity, kind, required, declared);
 
-  const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed, required.size > 0);
+  const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed, kind, required.size > 0);
 
   return {
     DataDto,
@@ -423,7 +425,7 @@ const rejectNullOnNonNullableColumns = (
 
 /**
  * Makes every attribute of an update document omittable. [JSON:API
- * 1.2](https://jsonapi.org/format/1.2/#crud-updating-resource-attributes) reads an attribute missing from a `PATCH` as
+ * 1.1](https://jsonapi.org/format/1.1/#crud-updating-resource-attributes) reads an attribute missing from a `PATCH` as
  * if it were sent with its current value, and `CrudServiceBase.update` already applies it that way (it skips
  * `undefined`). Without this, the update document inherited the entity's validators untouched, so a `PATCH` had to
  * carry every attribute the entity requires on create.
@@ -800,11 +802,13 @@ const buildDataDto = (
   AttributesDto: ClassType<Record<string, unknown>>,
   RelationshipsDto: ClassType<Record<string, unknown>>,
   nameSeed: string,
+  kind: JsonApiDocumentKind,
   relationshipsRequired: boolean
-): typeof JsonApiResourceIdentifierDto => {
-  const ResourceIdentifierDto = getJsonApiResourceIdentifierDto(entity);
+): typeof JsonApiResourceObjectDto => {
+  // Only a document that creates the resource may leave its `id` out; a served one always carries it.
+  const ResourceObjectDto = buildJsonApiResourceObjectDtoClass(entity, { idRequired: kind !== 'create' });
 
-  class DataDto extends ResourceIdentifierDto {
+  class DataDto extends ResourceObjectDto {
     declare attributes?: InstanceType<typeof AttributesDto>;
 
     declare relationships?: InstanceType<typeof RelationshipsDto>;
