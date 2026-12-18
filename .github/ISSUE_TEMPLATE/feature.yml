@@ -1,0 +1,39 @@
+name: Feature request
+description: Something a package does not do yet.
+type: Feature
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - '@elegantech/json-api-nestjs-typeorm'
+        - '@elegantech/json-api-core'
+        - '@elegantech/json-api-testing'
+    validations:
+      required: true
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What you are trying to do, and why the package does not let you do it today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-behavior
+    attributes:
+      label: Proposed behavior
+      description: How it would work, with the API, the options or the requests and responses involved.
+    validations:
+      required: true
+  - type: input
+    id: specification
+    attributes:
+      label: Specification
+      description: The section of the JSON:API specification it comes from, if any.
+      placeholder: https://jsonapi.org/format/1.1/#…
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What you tried or considered instead.

@@ -1,0 +1,47 @@
+name: Bug report
+description: Something a package does wrong, or differently from the JSON:API specification.
+type: Bug
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - '@elegantech/json-api-nestjs-typeorm'
+        - '@elegantech/json-api-core'
+        - '@elegantech/json-api-testing'
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of the package you have installed.
+    validations:
+      required: true
+  - type: textarea
+    id: current-behavior
+    attributes:
+      label: Current behavior
+      description: The request you send and the response you get.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What should happen instead. If the JSON:API specification requires it, link the section.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest entity, controller and request that show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Versions of Node and NestJS, and the HTTP adapter (`@nestjs/platform-express` or `@nestjs/platform-node`).
