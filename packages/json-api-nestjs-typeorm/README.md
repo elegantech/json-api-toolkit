@@ -207,6 +207,28 @@ Request bodies and query parameters are validated by `JsonApiValidationPipe`, re
 
 **Class DTOs** are the default, validated with class-validator. This is what the generated create/update documents use.
 
+A generated document is built at runtime, so TypeScript only knows the `type` and `id` of its `data`. Declare the rest as a type argument, picked from the entity, and the handler reads the body typed:
+
+```ts
+import { getJsonApiCreateDto } from '@elegantech/json-api-nestjs-typeorm/dto';
+
+interface ICreateArticleDocument {
+  data: {
+    type: string;
+    attributes?: Pick<Article, 'title'> & { publishedAt?: string };
+  };
+}
+
+export class CreateArticleDto extends getJsonApiCreateDto<ICreateArticleDocument>(Article) {}
+
+@JsonApiCreateResource(Article)
+create(@JsonApiBody() body: CreateArticleDto) {
+  return this.service.create(body); // body.data.attributes?.title is typed
+}
+```
+
+`getJsonApiUpdateDto` takes the same argument. It is only a type: the entity and the options still decide what the document accepts. The body reaches the handler as it was sent, so a date column is written as the `string` it is in JSON.
+
 **Standard Schemas** — Zod, Valibot, ArkType, anything implementing [Standard Schema](https://github.com/standard-schema/standard-schema) — are supported on **NestJS 12**, which carries the schema on the parameter metadata:
 
 ```ts

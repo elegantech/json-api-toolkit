@@ -20,11 +20,14 @@ import {
   UpdateDateColumn,
   VersionColumn,
 } from 'typeorm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import type { ClassType } from '@elegantech/json-api-core';
+import type { CrudServiceBase } from '#/base/crud-service.base.js';
+import type { ClassType, IJsonApiRelationships } from '@elegantech/json-api-core';
 
 import { JSON_API_EXTRA_MODELS_KEY } from '#/constants.js';
+
+import type { JsonApiResourceObjectDto } from './json-api.common.js';
 
 import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
@@ -731,5 +734,50 @@ describe('required relationships', () => {
     ],
   ])('throws when the key %s', (_reason, build) => {
     expect(build).toThrow(/requires "(gizmoo|gizmo|auditor|origin)", which it does not declare/);
+  });
+});
+
+describe('the declared type of a write document', () => {
+  interface IWriteGadgetDocument {
+    data: {
+      type: string;
+      id?: string;
+      attributes?: Pick<Gadget, 'name'>;
+      relationships?: IJsonApiRelationships;
+    };
+  }
+
+  class CreateGadgetDto extends getJsonApiCreateDto<IWriteGadgetDocument>(Gadget) {}
+
+  class UpdateGadgetDto extends getJsonApiUpdateDto<IWriteGadgetDocument>(Gadget) {}
+
+  it('types what a handler reads from the body', () => {
+    expectTypeOf<CreateGadgetDto['data']>().toEqualTypeOf<IWriteGadgetDocument['data']>();
+
+    expectTypeOf<UpdateGadgetDto['data']>().toEqualTypeOf<IWriteGadgetDocument['data']>();
+  });
+
+  it('is a body the service takes', () => {
+    type Service = CrudServiceBase<Gadget>;
+
+    expectTypeOf<CreateGadgetDto>().toExtend<Parameters<Service['create']>[0]>();
+
+    expectTypeOf<UpdateGadgetDto>().toExtend<Parameters<Service['update']>[1]>();
+  });
+
+  it('is only `type` and `id` when none is declared', () => {
+    class CreateBareGadgetDto extends getJsonApiCreateDto(Gadget) {}
+
+    class UpdateBareGadgetDto extends getJsonApiUpdateDto(Gadget) {}
+
+    expectTypeOf<CreateBareGadgetDto['data']>().toEqualTypeOf<JsonApiResourceObjectDto>();
+
+    expectTypeOf<UpdateBareGadgetDto['data']>().toEqualTypeOf<JsonApiResourceObjectDto>();
+  });
+
+  it('does not change the document', () => {
+    expect(getJsonApiCreateDto<IWriteGadgetDocument>(Gadget)).toBe(getJsonApiCreateDto(Gadget));
+
+    expect(getJsonApiUpdateDto<IWriteGadgetDocument>(Gadget)).toBe(getJsonApiUpdateDto(Gadget));
   });
 });
