@@ -125,6 +125,28 @@ describe('the id of a resource object', () => {
       validate(CreateOperaDto, { data: { type: 'operas', attributes: { title: 'Tosca' } } })
     ).resolves.toEqual({ status: 200, errors: [] });
   });
+
+  it('answers 403 on create, with that error alone', async () => {
+    const outcome = await validate(CreateOperaDto, { data: { type: 'operas', id: '1', attributes: { title: 7 } } });
+
+    expect(outcome).toEqual({
+      status: 403,
+      errors: [expect.objectContaining({ status: '403', code: 'json-api/CLIENT_GENERATED_ID', title: 'Forbidden' })],
+    });
+
+    expect(pointers(outcome)).toEqual(['/data/id']);
+
+    // Whatever its shape: the server assigns the id, so no value of it is accepted.
+    await expect(validate(CreateOperaDto, { data: { type: 'operas', id: 1 } })).resolves.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it('answers 409 on create when the type is not the one of the endpoint', async () => {
+    const outcome = await validate(CreateOperaDto, { data: { type: 'composers', id: '1' } });
+
+    expect(outcome).toEqual({ status: 409, errors: [expect.objectContaining({ code: 'MatchesResourceType' })] });
+  });
 });
 
 const withComposer = (data: object): unknown => ({
@@ -161,7 +183,7 @@ describe('the resource object in the OpenAPI document', () => {
     updateOpera(@JsonApiBody() _body: UpdateOperaDto): void {}
   }
 
-  it('requires the type, and the id of a resource that already exists', async () => {
+  it('requires the type, and the id of a resource that already exists, and leaves the id out on create', async () => {
     const moduleRef = await Test.createTestingModule({ controllers: [OperasController] }).compile();
 
     const app = moduleRef.createNestApplication();
@@ -187,5 +209,7 @@ describe('the resource object in the OpenAPI document', () => {
     expect(requiredOf('OperaDataDto').toSorted()).toEqual(['id', 'type']);
 
     expect(schemas['OperaCreateDataDto']?.properties?.type).toEqual({ type: 'string', enum: ['operas'] });
+
+    expect(schemas['OperaCreateDataDto']?.properties).not.toHaveProperty('id');
   });
 });

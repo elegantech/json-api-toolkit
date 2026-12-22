@@ -197,6 +197,26 @@ describe('CrudServiceBase with a caller scope', () => {
   });
 });
 
+describe('CrudServiceBase.create', () => {
+  it('answers 403 to a body that names the id of the resource, before writing anything', async () => {
+    const { manager } = recordingManager();
+
+    const transaction = vi.spyOn(manager, 'transaction');
+
+    const refusal = (await new AccountsService(manager)
+      .create({ data: { type: 'scoped-accounts', id: ACCOUNT_ID, attributes: { name: 'Bo' } } })
+      .catch((error: unknown) => error)) as HttpException;
+
+    expect(refusal.getStatus()).toBe(403);
+
+    expect(refusal.getResponse()).toMatchObject({
+      errors: [{ status: '403', code: 'json-api/CLIENT_GENERATED_ID', source: { pointer: '/data/id' } }],
+    });
+
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
 describe('CrudServiceBase.update', () => {
   const OTHER_ACCOUNT_ID = '0192f0c2-0000-7000-8000-000000000002';
 

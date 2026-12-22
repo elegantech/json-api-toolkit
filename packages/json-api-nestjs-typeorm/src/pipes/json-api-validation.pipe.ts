@@ -3,8 +3,7 @@ import type { ValidationError } from 'class-validator';
 
 import {
   type ArgumentMetadata,
-  ConflictException,
-  type HttpException,
+  HttpException,
   HttpStatus,
   Injectable,
   Optional,
@@ -30,8 +29,8 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
    * **Not the response status.** A validation failure always answers HTTP 422, because the exception factory below
    * builds an `UnprocessableEntityException` regardless. Setting this to anything else therefore makes the document
    * disagree with the response it travels in — the spec defines `status` as "the HTTP status code applicable to this
-   * problem". A resource object of a type the endpoint does not serve is not a validation failure: it answers `409`,
-   * and its error says so whatever this is.
+   * problem". Two refusals are not validation failures, and their errors say so whatever this is: a resource object of
+   * a type the endpoint does not serve answers `409`, and one that names its id in a document that creates it `403`.
    */
   errorStatus?: HttpStatus;
 
@@ -50,6 +49,13 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
 }
 
 const PRIMITIVE_METATYPES = new Set<unknown>([String, Boolean, Number, Array, Object]);
+
+/**
+ * The statuses a constraint may give its errors instead of the validation one, in the order they answer a request. A
+ * document meant for another endpoint is answered as such: whatever else it gets wrong was judged against a resource it
+ * does not describe. A request the server refuses to carry out is refused before what is wrong with it.
+ */
+const REFUSAL_STATUSES = [HttpStatus.CONFLICT, HttpStatus.FORBIDDEN] as const;
 
 /**
  * `ArgumentMetadata.schema` is NestJS 12 only: `@Body({ schema })` and its siblings attach a Standard Schema to the
@@ -135,12 +141,12 @@ export class JsonApiValidationPipe extends ValidationPipe {
       exceptionFactory: (validationErrors: ValidationError[] = []): HttpException => {
         const errors = mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody });
 
-        // A document meant for another endpoint is answered as such: whatever else it gets wrong was judged against
-        // a resource it does not describe.
-        const conflicts = errors.filter((error) => error.status === String(HttpStatus.CONFLICT));
+        for (const status of REFUSAL_STATUSES) {
+          const refusals = errors.filter((error) => error.status === String(status));
 
-        if (conflicts.length > 0) {
-          return new ConflictException({ errors: conflicts });
+          if (refusals.length > 0) {
+            return new HttpException({ errors: refusals }, status);
+          }
         }
 
         return new UnprocessableEntityException({ errors });

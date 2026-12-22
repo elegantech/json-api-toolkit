@@ -805,8 +805,10 @@ const buildDataDto = (
   kind: JsonApiDocumentKind,
   relationshipsRequired: boolean
 ): typeof JsonApiResourceObjectDto => {
-  // Only a document that creates the resource may leave its `id` out; a served one always carries it.
-  const ResourceObjectDto = buildJsonApiResourceObjectDtoClass(entity, { idRequired: kind !== 'create' });
+  // The server assigns the id of a resource it creates, and a served one always carries it.
+  const ResourceObjectDto = buildJsonApiResourceObjectDtoClass(entity, {
+    id: kind === 'create' ? 'forbidden' : 'required',
+  });
 
   class DataDto extends ResourceObjectDto {
     declare attributes?: InstanceType<typeof AttributesDto>;

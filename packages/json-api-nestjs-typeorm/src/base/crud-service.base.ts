@@ -50,7 +50,7 @@ export interface IServiceOperationBodyData<TAttributes = Record<string, unknown>
   'attributes' | 'id'
 > {
   /**
-   * Optional on create requests; required on update / relationship operations.
+   * Required on update and relationship operations. `create` refuses it: the server assigns ids.
    */
   id?: string;
   attributes?: TAttributes;
@@ -247,6 +247,8 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     body: IServiceOperationBody<TAttributes>,
     options: IServiceOperationOptions = {}
   ): Promise<TEntity> {
+    this.ensureNoClientIdOrThrow(body);
+
     const result = await this.entityManager.transaction(async (manager) => {
       const associations = this.collectAssociations(body.data.relationships);
 
@@ -651,6 +653,24 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
    */
   private ensureUuidIdOrThrow(id: string | number): void {
     assertResolvableId(this.entityClass, id);
+  }
+
+  /**
+   * A body that names the id of the resource it creates is refused with `403`, before anything is written: the server
+   * assigns ids, and JSON:API asks a server that does not accept client-generated ones to answer so. The create
+   * document already refuses it; this covers a body that reaches the service some other way.
+   */
+  private ensureNoClientIdOrThrow(body: IServiceOperationBody<unknown>): void {
+    if (typeof body.data.id !== 'string') {
+      return;
+    }
+
+    throw new JsonApiHttpException({
+      status: String(HttpStatus.FORBIDDEN),
+      code: JSON_API_ERROR_CODES.CLIENT_GENERATED_ID,
+      detail: 'Ids are assigned by the server: leave id out of a document that creates a resource.',
+      source: { pointer: '/data/id' },
+    });
   }
 
   /**
