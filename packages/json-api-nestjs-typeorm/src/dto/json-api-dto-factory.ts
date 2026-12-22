@@ -114,9 +114,25 @@ export interface IJsonApiDtoOptions {
 }
 
 /**
- * The write document a handler declares: `{ data: { type, id?, attributes?, relationships? } }`.
+ * What a caller may declare as the type of a generated write document: `{ data: { type?, id?, … } }`.
+ *
+ * The document is built at runtime from the entity's metadata, which the type system cannot see, so its `attributes`
+ * and `relationships` are only typed when the caller declares them, next to the factory call and `Pick`ed from the
+ * entity. It types what a handler reads and changes nothing of what the document accepts.
  */
-export type JsonApiWriteDto = ClassType<{ data: JsonApiResourceObjectDto }>;
+export interface IJsonApiWriteDocument {
+  data: {
+    type?: string;
+    id?: string;
+  };
+}
+
+/**
+ * The write document a handler declares: `{ data: { type, id?, attributes?, relationships? } }`. Its instances are
+ * typed as `TDocument` (see {@link IJsonApiWriteDocument}); by default, only `type` and `id` are.
+ */
+export type JsonApiWriteDto<TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }> =
+  ClassType<TDocument>;
 
 /**
  * The resource object as it is **served** (`data`), plus the models to register with `@ApiExtraModels` so Swagger can
@@ -193,9 +209,13 @@ const getWriteDto = (
  * A create and an update are **separate documents**: what a resource takes when it comes into existence is not what it
  * accepts afterwards (a profile is created for a user and never moves to another one). They were one shape for both
  * until it turned out that the shared schema names made Swagger document one operation with the other's body.
+ *
+ * Pass `TDocument` to type what a handler reads from the body (see {@link IJsonApiWriteDocument}).
  */
-export const getJsonApiCreateDto = (entity: ClassType<object>, options: IJsonApiDtoOptions = {}): JsonApiWriteDto =>
-  getWriteDto('create', entity, options);
+export const getJsonApiCreateDto = <TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }>(
+  entity: ClassType<object>,
+  options: IJsonApiDtoOptions = {}
+): JsonApiWriteDto<TDocument> => getWriteDto('create', entity, options) as JsonApiWriteDto<TDocument>;
 
 /**
  * The `PATCH` document for an entity. Same derivation as {@link getJsonApiCreateDto}, and the place to leave out what an
@@ -204,8 +224,10 @@ export const getJsonApiCreateDto = (entity: ClassType<object>, options: IJsonApi
  * Every attribute it declares may be omitted, even one the entity requires on create: JSON:API reads a missing
  * attribute as unchanged (see {@link omitMissingAttributesInUpdate}).
  */
-export const getJsonApiUpdateDto = (entity: ClassType<object>, options: IJsonApiDtoOptions = {}): JsonApiWriteDto =>
-  getWriteDto('update', entity, options);
+export const getJsonApiUpdateDto = <TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }>(
+  entity: ClassType<object>,
+  options: IJsonApiDtoOptions = {}
+): JsonApiWriteDto<TDocument> => getWriteDto('update', entity, options) as JsonApiWriteDto<TDocument>;
 
 /**
  * The served resource object (`data`) for OpenAPI **response** schemas — the whole entity, not a write whitelist, so it
