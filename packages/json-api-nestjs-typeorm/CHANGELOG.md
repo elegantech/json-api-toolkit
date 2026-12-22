@@ -1,5 +1,22 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.2.0
+
+### Bug Fixes
+
+- Stop dropping the id a client sends to create a resource. A `POST` whose resource object carried an `id` answered `201` and created the resource under another one; it now answers `403`, code `json-api/CLIENT_GENERATED_ID`, with `source.pointer` at `/data/id`. The create document no longer documents an `id`, and `CrudServiceBase.create` refuses one too. ([`f848574`](https://github.com/elegantech/json-api-toolkit/commit/f848574340a56aa738bdc4a64c11aa6b370d10d6))
+- Stop accepting write documents meant for another resource. A `type` the endpoint does not serve answered `422`, and an update whose `data.id` was not the id of the resource it updates answered `200` and updated the resource in the URL; both now answer `409`, with `source.pointer` at `/data/type` or `/data/id`. A resource object without `type` took the endpoint's, and an update without `id` went through; both are now refused with `422`. The identifiers inside `relationships` are unchanged. The `data` of the generated documents is now a `JsonApiResourceObjectDto`, built by `buildJsonApiResourceObjectDtoClass`, instead of a `JsonApiResourceIdentifierDto`. ([`df382d8`](https://github.com/elegantech/json-api-toolkit/commit/df382d8368dc06e43e466af7b3a6c864beef70d7))
+- Stop rejecting integer ids in request documents. Every id had to be a UUID, so a resource with an integer key could not be updated with a valid document, and no relationship could point at it. Ids now follow the primary key of their resource: a UUID for a `uuid` column, an integer written as a string for an integer one, any non-empty string otherwise. The OpenAPI schemas say the same. ([`f736876`](https://github.com/elegantech/json-api-toolkit/commit/f7368763a9a3632ce8c8bf47612b9fbd962b5947))
+- Stop answering `500` to sparse fieldsets when the query DTO is imported as a type. `@JsonApiCollectionQueryParams` and `@JsonApiResourceQueryParams` took the class to validate from the decorator metadata, which holds `Object` for a class imported with `import type`, so the query reached the handler neither validated nor transformed: `fields` and an invalid `page` answered `500`, and unknown parameters were ignored. They now validate against `JsonApiQueryParamsDto` and `JsonApiSingleQueryParamsDto` in that case, and a subclass declared on the parameter is still used as is. ([`5510f4b`](https://github.com/elegantech/json-api-toolkit/commit/5510f4b09e660b7729720e8fe28d4ef1fae85635))
+
+### Code Refactoring
+
+- Remove `normalizeLegacyBody` from `/utils` and the legacy body types from `/types`. Nothing in the package used them: a request body has to be a JSON:API document, or a raw one declared with `@JsonApiRawBody()`. ([`f39810f`](https://github.com/elegantech/json-api-toolkit/commit/f39810f5bf17fd48b9d280581ed092cfaf25ebaf))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.2.0
+
 ## 0.1.1
 
 ### Other Changes
