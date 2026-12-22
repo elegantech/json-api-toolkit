@@ -281,6 +281,8 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   ): Promise<TEntity> {
     this.ensureUuidIdOrThrow(id);
 
+    this.ensureSameResourceOrThrow(id, body);
+
     const where = this.scopedWhere(id, options);
 
     const saved = await this.entityManager.transaction(async (manager) => {
@@ -649,6 +651,27 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
    */
   private ensureUuidIdOrThrow(id: string | number): void {
     assertResolvableId(this.entityClass, id);
+  }
+
+  /**
+   * A document that names another resource than the one being updated is a conflict, answered `409` before anything is
+   * read. `id` is what the route resolved, so a route without one in its path, such as `/me`, is checked against the
+   * resource it stands for. A body without `data.id` is not checked: the update document requires it, so only a body
+   * built in code lacks it.
+   */
+  private ensureSameResourceOrThrow(id: string | number, body: IServiceOperationBody<unknown>): void {
+    const documentId = body.data.id;
+
+    if (documentId === undefined || documentId === String(id)) {
+      return;
+    }
+
+    throw new JsonApiHttpException({
+      status: String(HttpStatus.CONFLICT),
+      code: JSON_API_ERROR_CODES.RESOURCE_ID_MISMATCH,
+      detail: `Id must be '${String(id)}', the id of the resource being updated.`,
+      source: { pointer: '/data/id' },
+    });
   }
 
   private async ensureEntityExistsOrThrow(id: string | number): Promise<void> {

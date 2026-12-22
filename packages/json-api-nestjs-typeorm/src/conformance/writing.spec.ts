@@ -91,7 +91,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(422);
         });
 
-        it.fails('refuses a resource without a type (#42)', async () => {
+        it('refuses a resource without a type (#42)', async () => {
           const { status } = await api.post('/articles', create({ type: undefined }));
 
           expect(status).toBe(422);
@@ -147,7 +147,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-creating-responses-409', () => {
-        it.fails('answers 409 to a type the collection does not hold (#42)', async () => {
+        it('answers 409 to a type the collection does not hold (#42)', async () => {
           const { status, body } = await api.post('/articles', create({ type: 'people' }));
 
           expect(status).toBe(409);
@@ -157,13 +157,13 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-updating', () => {
-        it.fails('refuses a resource without a type (#42)', async () => {
+        it('refuses a resource without a type (#42)', async () => {
           const { status } = await api.patch('/articles/1', update({ type: undefined }));
 
           expect(status).toBe(422);
         });
 
-        it.fails('refuses a resource without an id (#42)', async () => {
+        it('refuses a resource without an id (#42)', async () => {
           const { status } = await api.patch('/articles/1', update({ id: undefined }));
 
           expect(status).toBe(422);
@@ -266,7 +266,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-updating-responses-409', () => {
-        it.fails('answers 409 to a type that is not the one of the endpoint (#42)', async () => {
+        it('answers 409 to a type that is not the one of the endpoint (#42)', async () => {
           const { status, body } = await api.patch('/articles/1', update({ type: 'people' }));
 
           expect(status).toBe(409);
@@ -274,7 +274,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/type' } }]);
         });
 
-        it.fails('answers 409 to an id that is not the one of the endpoint (#42)', async () => {
+        it('answers 409 to an id that is not the one of the endpoint (#42)', async () => {
           const { status, body } = await api.patch('/articles/1', update({ id: '2' }));
 
           expect(status).toBe(409);
