@@ -1,6 +1,6 @@
 {
   "name": "@elegantech/json-api-core",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Framework-agnostic JSON:API types, constants and utilities, plus the Elegant toolkit filter dialect.",
   "keywords": [
     "filters",

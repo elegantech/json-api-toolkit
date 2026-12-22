@@ -1,5 +1,11 @@
 # @elegantech/json-api-core
 
+## 0.2.0
+
+### Code Refactoring
+
+- Remove the legacy body types from `/types`: `ILegacyResourceBody`, `ILegacyResourceBodyData`, `ILegacyNestedObject` and `LegacyFieldValue`. They described a flat request body that is not a JSON:API document. ([`983278e`](https://github.com/elegantech/json-api-toolkit/commit/983278e19c980ef6572775ee1514a7badd819aa1))
+
 ## 0.1.1
 
 ### Other Changes
