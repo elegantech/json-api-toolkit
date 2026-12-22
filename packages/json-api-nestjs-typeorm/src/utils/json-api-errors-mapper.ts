@@ -24,7 +24,7 @@ export interface IMapToJsonApiErrorsOptions {
 /**
  * What a class-validator constraint may set, through the `context` of its decorator, on the errors it raises. A failure
  * that is not a validation failure names its own status and title: a resource object of a type the endpoint does not
- * serve is a conflict (`409`).
+ * serve is a conflict (`409`), and an id in a document that creates a resource is forbidden (`403`).
  */
 export interface IJsonApiErrorContext {
   status?: HttpStatus;

@@ -20,6 +20,7 @@ import type { IJsonApiErrorContext } from '#/utils/json-api-errors-mapper.js';
 import type { ClassType, JsonApiResourceMetadata, ResourceClass } from '@elegantech/json-api-core';
 
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
+import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { Nested, NestedArray } from '#/utils/class-validator-decorators.js';
 import { type ResourceIdFormat, resolveResourceIdFormat } from '#/utils/resource-id-format.js';
 
@@ -87,6 +88,20 @@ export class MatchesResourceTypeConstraint implements ValidatorConstraintInterfa
     const metadata = getResourceMetadata(args.object);
 
     return metadata ? `Type must be '${metadata.resourceType}'.` : 'Type does not match the resource.';
+  }
+}
+
+/**
+ * Any `id` in a document that creates a resource: the server assigns them.
+ */
+@ValidatorConstraint({ name: JSON_API_ERROR_CODES.CLIENT_GENERATED_ID, async: false })
+class ClientGeneratedIdConstraint implements ValidatorConstraintInterface {
+  validate(): boolean {
+    return false;
+  }
+
+  defaultMessage(): string {
+    return 'Ids are assigned by the server: leave id out of a document that creates a resource.';
   }
 }
 
@@ -196,6 +211,8 @@ export abstract class JsonApiResourceIdentifierDto<TType extends string = string
  */
 const TYPE_CONFLICT: IJsonApiErrorContext = { status: HttpStatus.CONFLICT, title: 'Conflict' };
 
+const CLIENT_ID_FORBIDDEN: IJsonApiErrorContext = { status: HttpStatus.FORBIDDEN, title: 'Forbidden' };
+
 /**
  * Abstract resource object (JSON:API): the primary data of a document. Subclasses produced by
  * `buildJsonApiResourceObjectDtoClass` bind a concrete entity to `resourceEntity` and declare the rules of `id`.
@@ -272,12 +289,12 @@ const restrictIdFormat = (prototype: object, entityClass: ResourceClass): void =
 
 /**
  * Builds the base of the resource object a document carries as primary data, bound to `entityClass`: its `type` must be
- * the resource's, and its `id` a non-empty string in the format of the resource's key. `idRequired` is `false` only for
- * a document that creates the resource.
+ * the resource's. Its `id` is either `required`, a non-empty string in the format of the resource's key, or
+ * `forbidden`, for a document that creates the resource.
  */
 export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
   entityClass: ResourceClass<TEntity>,
-  options: { idRequired: boolean }
+  options: { id: 'required' | 'forbidden' }
 ): typeof JsonApiResourceObjectDto {
   const metadata = reflector.get(JsonApiResource, entityClass);
 
@@ -293,13 +310,19 @@ export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
 
   ApiProperty({ type: 'string', enum: [metadata.resourceType] })(prototype, 'type');
 
+  if (options.id === 'forbidden') {
+    // Declared so the pipe answers `403` instead of refusing an unknown member, and left out of the schema: no request
+    // may carry it.
+    IsOptional()(prototype, 'id');
+
+    Validate(ClientGeneratedIdConstraint, { context: CLIENT_ID_FORBIDDEN })(prototype, 'id');
+
+    return ResourceObjectDto;
+  }
+
   IsString()(prototype, 'id');
 
   IsNotEmpty()(prototype, 'id');
-
-  if (!options.idRequired) {
-    IsOptional()(prototype, 'id');
-  }
 
   const format = resolveResourceIdFormat(entityClass);
 
@@ -307,10 +330,7 @@ export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
 
   rules?.validator(prototype, 'id');
 
-  ApiProperty({ required: options.idRequired, type: 'string', ...rules?.schema } as ApiPropertyOptions)(
-    prototype,
-    'id'
-  );
+  ApiProperty({ type: 'string', ...rules?.schema } as ApiPropertyOptions)(prototype, 'id');
 
   return ResourceObjectDto;
 }

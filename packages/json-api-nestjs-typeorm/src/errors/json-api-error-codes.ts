@@ -20,6 +20,12 @@ export const JSON_API_ERROR_CODES = {
    * An update whose `data.id` is not the id of the resource it updates (`409`); `source.pointer` is `/data/id`.
    */
   RESOURCE_ID_MISMATCH: 'json-api/RESOURCE_ID_MISMATCH',
+
+  /**
+   * A document that creates a resource and names its `data.id` (`403`): the server assigns ids. `source.pointer` is
+   * `/data/id`.
+   */
+  CLIENT_GENERATED_ID: 'json-api/CLIENT_GENERATED_ID',
 } as const;
 
 export type JsonApiErrorCode = (typeof JSON_API_ERROR_CODES)[keyof typeof JSON_API_ERROR_CODES];

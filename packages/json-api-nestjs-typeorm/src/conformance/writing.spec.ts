@@ -99,7 +99,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-creating-client-ids', () => {
-        it.fails('answers 403 to an id the client generated (#43)', async () => {
+        it('answers 403 to an id the client generated', async () => {
           const { status, body } = await api.post('/articles', create({ id: '77' }));
 
           expect(status).toBe(403);
