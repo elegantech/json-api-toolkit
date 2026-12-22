@@ -1,5 +1,11 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.3.0
+
+### Features
+
+- Add a type argument to `getJsonApiCreateDto` and `getJsonApiUpdateDto` that types the `data` a handler reads from the body, so `body.data.attributes` and `body.data.relationships` no longer need a cast. The document it generates does not change, and leaving the argument out keeps the previous type. ([`7a91927`](https://github.com/elegantech/json-api-toolkit/commit/7a91927945a2b16a4e10705453a01faf79792fa7))
+
 ## 0.2.0
 
 ### Bug Fixes
