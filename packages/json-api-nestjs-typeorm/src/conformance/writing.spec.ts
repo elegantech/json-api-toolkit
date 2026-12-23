@@ -133,16 +133,23 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-creating-responses-404', () => {
-        it.fails('answers 404 when a to-one relationship names a resource that does not exist (#44)', async () => {
-          const { status } = await api.post('/articles', create({ relationships: { author: person(NOBODY) } }));
+        it('answers 404 when a to-one relationship names a resource that does not exist (#44)', async () => {
+          const { status, body } = await api.post('/articles', create({ relationships: { author: person(NOBODY) } }));
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/author/data/id' } }]);
         });
 
-        it.fails('answers 404 when a to-many relationship names one that does not exist (#44)', async () => {
-          const { status } = await api.post('/articles', create({ relationships: { tags: tags('1', MISSING_ID) } }));
+        it('answers 404 when a to-many relationship names one that does not exist (#44)', async () => {
+          const { status, body } = await api.post(
+            '/articles',
+            create({ relationships: { tags: tags('1', MISSING_ID) } })
+          );
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/1/id' } }]);
         });
       });
 
@@ -252,16 +259,26 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(404);
         });
 
-        it.fails('answers 404 when a to-one relationship names a resource that does not exist (#44)', async () => {
-          const { status } = await api.patch('/articles/1', update({ relationships: { author: person(NOBODY) } }));
+        it('answers 404 when a to-one relationship names a resource that does not exist (#44)', async () => {
+          const { status, body } = await api.patch(
+            '/articles/1',
+            update({ relationships: { author: person(NOBODY) } })
+          );
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/author/data/id' } }]);
         });
 
-        it.fails('answers 404 when a to-many relationship names one that does not exist (#44)', async () => {
-          const { status } = await api.patch('/articles/1', update({ relationships: { tags: tags(MISSING_ID) } }));
+        it('answers 404 when a to-many relationship names one that does not exist (#44)', async () => {
+          const { status, body } = await api.patch(
+            '/articles/1',
+            update({ relationships: { tags: tags(MISSING_ID) } })
+          );
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/0/id' } }]);
         });
       });
 
@@ -322,16 +339,20 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           await expect(readTags('1')).resolves.toEqual(['2']);
         });
 
-        it.fails('answers an error when a member to set does not exist (#44)', async () => {
-          const { status } = await api.patch('/articles/1/relationships/tags', tags(MISSING_ID));
+        it('answers an error when a member to set does not exist (#44)', async () => {
+          const { status, body } = await api.patch('/articles/1/relationships/tags', tags(MISSING_ID));
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/0/id' } }]);
         });
 
-        it.fails('answers an error when a member to add does not exist (#44)', async () => {
-          const { status } = await api.post('/articles/1/relationships/tags', tags(MISSING_ID));
+        it('answers an error when a member to add does not exist (#44)', async () => {
+          const { status, body } = await api.post('/articles/1/relationships/tags', tags(MISSING_ID));
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/0/id' } }]);
         });
       });
 

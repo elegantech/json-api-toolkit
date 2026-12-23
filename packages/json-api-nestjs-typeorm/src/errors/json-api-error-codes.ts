@@ -26,6 +26,12 @@ export const JSON_API_ERROR_CODES = {
    * `/data/id`.
    */
   CLIENT_GENERATED_ID: 'json-api/CLIENT_GENERATED_ID',
+
+  /**
+   * A write that links to a resource that does not exist (`404`), one error for each; `source.pointer` is the `id` that
+   * names it.
+   */
+  RELATED_RESOURCE_NOT_FOUND: 'json-api/RELATED_RESOURCE_NOT_FOUND',
 } as const;
 
 export type JsonApiErrorCode = (typeof JSON_API_ERROR_CODES)[keyof typeof JSON_API_ERROR_CODES];
