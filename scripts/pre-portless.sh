@@ -20,6 +20,39 @@ if ! command -v portless > /dev/null 2>&1; then
   exit 1
 fi
 
+# The proxy is one process per machine, shared by every project that uses Portless,
+# each with its own version. One that is older than a client can stop noticing new
+# routes, which answer 404 until it restarts. So a proxy older than the Portless of
+# this run is restarted, and a newer one is left alone.
+#
+# Portless does not report the version of the proxy: it is read from the package of
+# the script its process runs. That path is a symlink when the CLI is global, so a
+# global CLI updated while its proxy runs goes unnoticed (`portless proxy stop`).
+proxy_version() {
+  pid=$(cat "${PORTLESS_STATE_DIR:-$HOME/.portless}/proxy.pid" 2> /dev/null) || return 0
+  [ -n "$pid" ] || return 0
+  # `<node> <script> proxy start <flags>`: both paths are absolute and may have spaces.
+  command_line=$(ps -ww -o args= -p "$pid" 2> /dev/null) || return 0
+  case "$command_line" in
+    /*" /"*" proxy start"*) ;;
+    *) return 0 ;;
+  esac
+  script=${command_line%% proxy start*}
+  SCRIPT="/${script#* /}" node -p '
+    const cli = require("node:fs").realpathSync(process.env.SCRIPT);
+    const manifest = require(require("node:path").resolve(cli, "../../package.json"));
+    manifest.name === "portless" ? manifest.version : "";
+  ' 2> /dev/null || true
+}
+
+PORTLESS_VERSION=$(portless --version 2> /dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
+RUNNING_VERSION=$(proxy_version)
+if [ -n "$RUNNING_VERSION" ] && [ "$RUNNING_VERSION" != "$PORTLESS_VERSION" ] \
+  && [ "$(printf '%s\n%s\n' "$RUNNING_VERSION" "$PORTLESS_VERSION" | sort -V | head -n1)" = "$RUNNING_VERSION" ]; then
+  echo "portless proxy $RUNNING_VERSION is older than portless $PORTLESS_VERSION: restarting it." >&2
+  portless proxy stop > /dev/null 2>&1 || true
+fi
+
 # Desired config. Port: 1355 by default (no sudo, any OS). LAN: set PORTLESS_LAN=1
 # (e.g. via `pnpm dev:lan`) to serve *.local over mDNS for other devices.
 WANT_PORT="${PORTLESS_PORT:-1355}"

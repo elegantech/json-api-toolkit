@@ -113,7 +113,7 @@ Apps wire portless through their own `package.json`:
 }
 ```
 
-`nub run dev` (root) first runs `scripts/pre-portless.sh`, which starts the proxy on port `1355` (no sudo) — or in LAN mode with `PORTLESS_LAN=1`. Bypass everything with `PORTLESS=0 nub run dev`.
+`nub run dev` (root) first runs `scripts/pre-portless.sh`, which starts the proxy on port `1355` (no sudo) — or in LAN mode with `PORTLESS_LAN=1`. The proxy is shared by every project on the machine, so the script restarts one that an older Portless started: it can miss the routes of newer clients. Bypass everything with `PORTLESS=0 nub run dev`.
 
 ## Commits
 
