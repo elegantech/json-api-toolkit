@@ -223,7 +223,7 @@ findOne(
 
 Three helpers go with it:
 
-- **`andScopes(a, b)`** (from `/query`) ANDs two scopes, or is whichever exists. It is what `findAll` does with `collectionScope()` and the caller's, and what a service does to pin a nested collection to the parent the route resolved — `scope: andScopes(options.scope, { profileId })` — rather than as a filter key, since a top-level key next to a client `or` is one more branch, not a conjunction.
+- **`andScopes(a, b)`** (from `/query`) ANDs two scopes, or is whichever exists. It is what `findAll` does with `collectionScope()` and the caller's, and what a service does to pin a nested collection to the parent the route resolved — `scope: andScopes(options.scope, { profileId })` — rather than as a key of the client's filter, which answers `400` when the resource declares that field `filterable: false`.
 - **`assertReachable(id, { scope })`** on `CrudServiceBase` answers for a parent a route names before its children are read or written under it: the row exists and the caller reaches it, or the `EntityNotFoundError` a fetch would raise — the same `404`, without saying which of the two failed — at the cost of an `EXISTS` instead of a load. `withDeleted: true` reaches a soft-deleted parent.
 - **`readSingleFilterValue(filter, path)`** (from `/utils`) is `assertRequiredFilters` taken as an answer rather than a refusal: the pinned value, or `undefined`. For a collection that demands the parent only from a bounded caller and lets an unbounded one list everything.
 

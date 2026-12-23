@@ -262,8 +262,32 @@ describe('buildWhere', () => {
     ]);
   });
 
-  it('combines a base AND group with $or groups', () => {
-    expect(buildWhere({ title: 'A', $or: { 0: { views: '1' } } }, TestPost)).toEqual([{ title: 'A' }, { views: 1 }]);
+  describe('conditions next to $or groups', () => {
+    it('hold in every group', () => {
+      expect(buildWhere({ title: 'A', $or: [{ views: '1' }, { views: '2' }] }, TestPost)).toEqual([
+        { title: 'A', views: 1 },
+        { title: 'A', views: 2 },
+      ]);
+    });
+
+    it('are kept when a group filters the same field', () => {
+      expect(buildWhere({ views: { $gte: '5' }, $or: [{ views: { $lte: '9' } }, { title: 'A' }] }, TestPost)).toEqual([
+        { views: And(LessThanOrEqual(9), MoreThanOrEqual(5)) },
+        { title: 'A', views: MoreThanOrEqual(5) },
+      ]);
+    });
+
+    it('are kept when a group filters the same relation', () => {
+      expect(
+        buildWhere({ author: { id: VALID_UUID }, $or: [{ 'author.name': 'Jane' }, { title: 'A' }] }, TestPost)
+      ).toEqual([{ author: { id: VALID_UUID, name: 'Jane' } }, { title: 'A', author: { id: VALID_UUID } }]);
+    });
+
+    it('stand alone when no group has a condition', () => {
+      for (const $or of [[], [{}], {}]) {
+        expect(buildWhere({ title: 'A', $or }, TestPost)).toEqual([{ title: 'A' }]);
+      }
+    });
   });
 
   it('throws a 422 for a malformed UUID on a uuid column', () => {
