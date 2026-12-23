@@ -14,7 +14,7 @@ The project declares nub as its package manager (`packageManager` pins the exact
 nub install
 ```
 
-`prepare` installs the [Husky](https://typicode.github.io/husky/) git hooks.
+`prepare` installs the [Husky](https://typicode.github.io/husky/) git hooks. One of them, `post-merge`, installs the dependencies a `git pull` brings; after switching to a branch with other dependencies, run `nub install` yourself.
 
 If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build script nobody has decided on: since nub 0.10 that stops the install instead of printing a warning ([Unapproved build scripts](https://nubjs.com/docs/install#unapproved-build-scripts)). Review what the script runs, then approve it with `nub approve-builds <pkg>` or deny it with `nub approve-builds '!<pkg>'`; the decision is recorded in `allowScripts` in the root `package.json` and is committed with the dependency. Do not work around it with `strictDepBuilds=false`, which brings the warning back and leaves scripts undecided, nor with `--ignore-scripts`, which also skips `prepare`.
 
