@@ -44,7 +44,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.11.4'
+          nub-version: '^0.11.7'
           cache: false
 
       - name: Install deps

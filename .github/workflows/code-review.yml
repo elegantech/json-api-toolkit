@@ -22,7 +22,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.11.4'
+          nub-version: '^0.11.7'
           cache: true
 
       - name: Install deps
@@ -91,7 +91,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.11.4'
+          nub-version: '^0.11.7'
           provision-node: false
           cache: true
 
@@ -160,7 +160,7 @@ jobs:
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          nub-version: '^0.11.4'
+          nub-version: '^0.11.7'
           cache: true
 
       - name: Install deps
