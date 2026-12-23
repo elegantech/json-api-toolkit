@@ -132,6 +132,14 @@ Plain resource classes are the exception to "documents own their schema": their 
 
 That step needs `JsonApiModule.forRoot()` to carry the adapter choice; the module is a static `@Module` today, so the option should be added (keeping the plain import working) before anything depends on it.
 
+## Related resources that do not exist
+
+A document that links to a resource that does not exist answers `404`, and `CrudServiceBase` decides it (`writeLinking`), not an exception filter. PostgreSQL reports the same SQLSTATE, `23503`, for a link to a missing row, for a delete of a row others still reference and for a wrong id the application wrote itself. Only the first is the client's, and a filter cannot tell them apart: it would answer `404` to a bug and keep it from the error reporter.
+
+The service looks up the resources the document names and refuses the ones that are missing. It does so only after a violation, never before the write: a write that succeeds costs no query, and a check made before it could be outdated by the time it runs. It does not match the name of the constraint against TypeORM's metadata either: that names a relationship, not which member of a to-many is missing, and only while the schema keeps the names TypeORM generates.
+
+The lookup runs once the write has rolled back. The relationship methods open no transaction, so inside one the application opened there is nothing to roll back to, the lookup fails and the violation surfaces as it is.
+
 ## The one injectable seam (`JSON_API_SERVER_ERROR_REPORTER`)
 
 The catch-all filter is the only point that knows both the final status and the structural `EntityNotFoundError → 404` mapping, because Nest runs only the first filter whose `@Catch` matches. That makes it the right place to hand server errors to an application's error tracking — and the wrong place to name a vendor, so the filter takes an `@Optional()` token instead and calls it only on `status >= 500`. With no provider the behaviour is unchanged, which is what keeps the package free of an error-tracking dependency while still offering the seam.

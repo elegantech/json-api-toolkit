@@ -32,6 +32,15 @@ import {
   type ResourceClass,
 } from '@elegantech/json-api-core';
 
+import {
+  findMissingReferences,
+  type IRelatedReference,
+  isForeignKeyViolation,
+  isRelationshipLinkage,
+  linkageReferences,
+  relationshipsReferences,
+} from './related-resources.js';
+
 const reflector = new Reflector();
 
 export interface IServiceOperationOptions {
@@ -63,11 +72,6 @@ export interface IServiceOperationBody<TAttributes = Record<string, unknown>> {
 export interface IDeleteServiceOperationOptions extends IServiceOperationOptions {
   forceDelete?: boolean;
 }
-
-type RelationshipLinkage = IJsonApiResourceRelationshipData | IJsonApiResourceRelationshipData[] | null;
-
-const isRelationshipLinkage = (value: unknown): value is { data: RelationshipLinkage } =>
-  value !== null && typeof value === 'object' && 'data' in value;
 
 /**
  * A to-many relationship the request asked to replace. It runs **after** the row's `UPDATE`: a junction table (or the
@@ -249,19 +253,21 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   ): Promise<TEntity> {
     this.ensureNoClientIdOrThrow(body);
 
-    const result = await this.entityManager.transaction(async (manager) => {
-      const associations = this.collectAssociations(body.data.relationships);
+    const result = await this.writeLinking(relationshipsReferences(body.data.relationships), () =>
+      this.entityManager.transaction(async (manager) => {
+        const associations = this.collectAssociations(body.data.relationships);
 
-      const attributes: Record<string, unknown> = body.data.attributes ? { ...body.data.attributes } : {};
+        const attributes: Record<string, unknown> = body.data.attributes ? { ...body.data.attributes } : {};
 
-      const payload = { ...attributes, ...associations } as DeepPartial<TEntity>;
+        const payload = { ...attributes, ...associations } as DeepPartial<TEntity>;
 
-      const entity = manager.create(this.entityClass, payload);
+        const entity = manager.create(this.entityClass, payload);
 
-      await this.beforeCreate(entity);
+        await this.beforeCreate(entity);
 
-      return manager.save<TEntity>(entity);
-    });
+        return manager.save<TEntity>(entity);
+      })
+    );
 
     return this.maybeReload(result, options);
   }
@@ -287,33 +293,35 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const where = this.scopedWhere(id, options);
 
-    const saved = await this.entityManager.transaction(async (manager) => {
-      const entity = await manager.findOneByOrFail(this.entityClass, where);
+    const saved = await this.writeLinking(relationshipsReferences(body.data.relationships), () =>
+      this.entityManager.transaction(async (manager) => {
+        const entity = await manager.findOneByOrFail(this.entityClass, where);
 
-      if (body.data.attributes) {
-        for (const [key, value] of Object.entries(body.data.attributes)) {
-          if (value === undefined) {
-            continue;
+        if (body.data.attributes) {
+          for (const [key, value] of Object.entries(body.data.attributes)) {
+            if (value === undefined) {
+              continue;
+            }
+
+            assignAttribute(entity, key as keyof TEntity, value as TEntity[keyof TEntity]);
           }
-
-          assignAttribute(entity, key as keyof TEntity, value as TEntity[keyof TEntity]);
         }
-      }
 
-      const toManyWrites = body.data.relationships
-        ? this.applyRelationships(entity, body.data.relationships, manager)
-        : [];
+        const toManyWrites = body.data.relationships
+          ? this.applyRelationships(entity, body.data.relationships, manager)
+          : [];
 
-      await this.beforeUpdate(entity);
+        await this.beforeUpdate(entity);
 
-      const updated = await manager.save(entity);
+        const updated = await manager.save(entity);
 
-      for (const write of toManyWrites) {
-        await this.syncToManyRelationship(manager, id, write.relationshipName, write.ids);
-      }
+        for (const write of toManyWrites) {
+          await this.syncToManyRelationship(manager, id, write.relationshipName, write.ids);
+        }
 
-      return updated;
-    });
+        return updated;
+      })
+    );
 
     return this.maybeReload(saved, options);
   }
@@ -393,11 +401,10 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     await this.ensureEntityExistsOrThrow(id);
 
-    await this.syncToManyRelationship(
-      this.entityManager,
-      id,
-      relationshipName,
-      this.ensureRelationshipIdentifiers(identifiers)
+    const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
+
+    await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
+      this.syncToManyRelationship(this.entityManager, id, relationshipName, requestedIds)
     );
   }
 
@@ -414,7 +421,9 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
 
-    await this.entityManager.createQueryBuilder().relation(this.entityClass, relationshipName).of(id).add(requestedIds);
+    await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
+      this.entityManager.createQueryBuilder().relation(this.entityClass, relationshipName).of(id).add(requestedIds)
+    );
   }
 
   async removeToManyRelationship(
@@ -435,6 +444,45 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       .relation(this.entityClass, relationshipName)
       .of(id)
       .remove(requestedIds);
+  }
+
+  /**
+   * Runs a write that links to `references`, the resources the document names, and answers `404` when the database
+   * refuses it because one of them does not exist.
+   *
+   * They are looked up only then, so a write that succeeds costs no extra query. A foreign key that fails while all of
+   * them exist is not the client's doing (a hook wrote a wrong id, say): it stays the server error it is.
+   */
+  private async writeLinking<TResult>(
+    references: readonly IRelatedReference[],
+    write: () => Promise<TResult>
+  ): Promise<TResult> {
+    try {
+      return await write();
+    } catch (error) {
+      if (!isForeignKeyViolation(error)) {
+        throw error;
+      }
+
+      // The lookup fails when the application runs this service inside a transaction of its own, which the violation
+      // aborted. The violation is then the error to report.
+      const missing = await findMissingReferences(this.entityManager, this.entityClass, references).catch(() => []);
+
+      if (missing.length === 0) {
+        throw error;
+      }
+
+      throw new JsonApiHttpException(
+        missing.map(({ relationshipName, id, pointer }) => ({
+          status: String(HttpStatus.NOT_FOUND),
+          code: JSON_API_ERROR_CODES.RELATED_RESOURCE_NOT_FOUND,
+          detail: `Relationship "${relationshipName}" names a resource that does not exist: '${id}'.`,
+          source: { pointer },
+        })),
+        HttpStatus.NOT_FOUND,
+        { cause: error }
+      );
+    }
   }
 
   /**
