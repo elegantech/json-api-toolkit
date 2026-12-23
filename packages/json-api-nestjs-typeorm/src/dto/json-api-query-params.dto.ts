@@ -11,6 +11,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 
+import { JSON_API_FILTER_CONSTRAINT } from '#/constants.js';
 import {
   isPlainObject,
   isValidJsonApiFilter,
@@ -36,11 +37,14 @@ export {
 /**
  * Class-validator decorator guarding the `filter` query param shape: rejects stray `$`-prefixed keys outside operator
  * leaves and malformed `$or` groups.
+ *
+ * It also marks the `filter` of a query DTO as one to translate: the pipes of this package read its URL names
+ * (`filter[age][gte]`) into that shape before validating it.
  */
 export function IsJsonApiFilter(validationOptions: ValidationOptions = {}) {
   return function (object: object, propertyName: string): void {
     const options: ValidationDecoratorOptions = {
-      name: 'IsJsonApiFilter',
+      name: JSON_API_FILTER_CONSTRAINT,
       target: object.constructor,
       propertyName,
       options: validationOptions,
@@ -57,7 +61,7 @@ export function IsJsonApiFilter(validationOptions: ValidationOptions = {}) {
           return isValidJsonApiFilter(value);
         },
         defaultMessage(): string {
-          return 'Invalid filter: use "$"-prefixed operators or nested field/relation equality.';
+          return 'Invalid filter: write it as "filter[field]=value" or "filter[field][operator]=value".';
         },
       },
     };
@@ -67,67 +71,67 @@ export function IsJsonApiFilter(validationOptions: ValidationOptions = {}) {
 }
 
 /**
- * Swagger reference for the supported `filter[field][$op]=value` operators. Surfaced by the query-params OpenAPI
+ * Swagger reference for the supported `filter[field][operator]=value` operators. Surfaced by the query-params OpenAPI
  * decorators.
  */
 export class JsonApiFilterOperators {
-  @ApiProperty({ required: false, description: 'Equality match.', example: 'filter[field][$eq]=value' })
-  '$eq'?: string;
+  @ApiProperty({ required: false, description: 'Equality match.', example: 'filter[field][eq]=value' })
+  eq?: string;
 
-  @ApiProperty({ required: false, description: 'Not-equal match.', example: 'filter[field][$ne]=value' })
-  '$ne'?: string;
+  @ApiProperty({ required: false, description: 'Not-equal match.', example: 'filter[field][ne]=value' })
+  ne?: string;
 
-  @ApiProperty({ required: false, description: 'Greater-than match.', example: 'filter[field][$gt]=10' })
-  '$gt'?: string;
+  @ApiProperty({ required: false, description: 'Greater-than match.', example: 'filter[field][gt]=10' })
+  gt?: string;
 
-  @ApiProperty({ required: false, description: 'Greater-than-or-equal match.', example: 'filter[field][$gte]=10' })
-  '$gte'?: string;
+  @ApiProperty({ required: false, description: 'Greater-than-or-equal match.', example: 'filter[field][gte]=10' })
+  gte?: string;
 
-  @ApiProperty({ required: false, description: 'Less-than match.', example: 'filter[field][$lt]=10' })
-  '$lt'?: string;
+  @ApiProperty({ required: false, description: 'Less-than match.', example: 'filter[field][lt]=10' })
+  lt?: string;
 
-  @ApiProperty({ required: false, description: 'Less-than-or-equal match.', example: 'filter[field][$lte]=10' })
-  '$lte'?: string;
+  @ApiProperty({ required: false, description: 'Less-than-or-equal match.', example: 'filter[field][lte]=10' })
+  lte?: string;
 
-  @ApiProperty({ required: false, description: 'Case-sensitive substring match.', example: 'filter[field][$like]=foo' })
-  '$like'?: string;
+  @ApiProperty({ required: false, description: 'Case-sensitive substring match.', example: 'filter[field][like]=foo' })
+  like?: string;
 
   @ApiProperty({
     required: false,
     description: 'Case-insensitive substring match.',
-    example: 'filter[field][$ilike]=foo',
+    example: 'filter[field][ilike]=foo',
   })
-  '$ilike'?: string;
+  ilike?: string;
 
   @ApiProperty({
     required: false,
     description: 'Match any JSONB dictionary value by equality (Postgres only).',
-    example: 'filter[field][$valueInAnyKeyEq]=foo',
+    example: 'filter[field][valueInAnyKeyEq]=foo',
   })
-  '$valueInAnyKeyEq'?: string;
+  valueInAnyKeyEq?: string;
 
   @ApiProperty({
     required: false,
     description: 'Match any JSONB dictionary value by case-sensitive substring (Postgres only).',
-    example: 'filter[field][$valueInAnyKeyLike]=foo',
+    example: 'filter[field][valueInAnyKeyLike]=foo',
   })
-  '$valueInAnyKeyLike'?: string;
+  valueInAnyKeyLike?: string;
 
   @ApiProperty({
     required: false,
     description: 'Match any JSONB dictionary value by case-insensitive substring (Postgres only).',
-    example: 'filter[field][$valueInAnyKeyIlike]=foo',
+    example: 'filter[field][valueInAnyKeyIlike]=foo',
   })
-  '$valueInAnyKeyIlike'?: string;
+  valueInAnyKeyIlike?: string;
 
-  @ApiProperty({ required: false, description: 'Membership match.', example: 'filter[field][$in]=1,2,3' })
-  '$in'?: string;
+  @ApiProperty({ required: false, description: 'Membership match.', example: 'filter[field][in]=1,2,3' })
+  in?: string;
 
-  @ApiProperty({ required: false, description: 'Range match.', example: 'filter[field][$between]=10,20' })
-  '$between'?: string;
+  @ApiProperty({ required: false, description: 'Range match.', example: 'filter[field][between]=10,20' })
+  between?: string;
 
-  @ApiProperty({ required: false, description: 'Null check.', example: 'filter[field][$isnull]=true' })
-  '$isnull'?: string;
+  @ApiProperty({ required: false, description: 'Null check.', example: 'filter[field][isnull]=true' })
+  isnull?: string;
 }
 
 /**
@@ -197,7 +201,8 @@ export class JsonApiQueryParamsDto {
   page?: JsonApiPageDto;
 
   /**
-   * Filter object, e.g. `filter[name]=foo`, `filter[age][$gte]=18`, `filter[$or][0][...]`.
+   * Filter object, e.g. `filter[name]=foo`, `filter[age][gte]=18`, `filter[or][0][...]`. A handler reads it with `$`
+   * operators and nested relations (`{ age: { $gte: '18' } }`), like a filter built in code.
    */
   @IsOptional()
   @ApiHideProperty()

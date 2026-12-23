@@ -1,10 +1,9 @@
 import { HttpStatus } from '@nestjs/common';
 
-import type { IJsonApiError, JsonApiFilterDto } from '@elegantech/json-api-core';
-
 import { isOperatorObject, isPlainObject } from '#/dto/json-api-query-params.dto.js';
 import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
+import { formatFilterParameter, type IJsonApiError, type JsonApiFilterDto } from '@elegantech/json-api-core';
 
 export interface IAssertRequiredFiltersOptions {
   /**
@@ -14,15 +13,6 @@ export interface IAssertRequiredFiltersOptions {
    */
   status?: HttpStatus;
 }
-
-/**
- * `profile.id` → `filter[profile][id]`, the spelling the error points at.
- */
-const asParameter = (path: string): string =>
-  `filter${path
-    .split('.')
-    .map((segment) => `[${segment}]`)
-    .join('')}`;
 
 /**
  * Collects the leaves under `node` keyed by their dotted path. An operator object is a leaf; `$` members that are not
@@ -44,7 +34,7 @@ const collectLeaves = (node: unknown, path: string[], leaves: Map<string, unknow
 
 /**
  * The base condition of `filter` as leaves keyed by dotted path, read the way the query layer reads it: a top-level key
- * may be dotted (`filter[profile.id]`) as well as nested (`filter[profile][id]`). The `$or` groups stay out — a
+ * may be dotted (`{ 'profile.id': … }`) as well as nested (`{ profile: { id: … } }`). The `$or` groups stay out — a
  * condition that holds in one branch scopes nothing.
  */
 const baseConditionLeaves = (filter: JsonApiFilterDto | undefined): Map<string, unknown> => {
@@ -120,7 +110,7 @@ export const assertRequiredFilters = <TPath extends string>(
     const value = singleValueOf(leaves.get(path));
 
     if (value === undefined) {
-      const parameter = asParameter(path);
+      const parameter = formatFilterParameter([path]);
 
       errors.push({
         status: String(status),

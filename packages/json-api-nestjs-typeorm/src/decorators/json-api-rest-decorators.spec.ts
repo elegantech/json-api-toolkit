@@ -191,6 +191,14 @@ describe('JSON:API route decorators — one access axis per query enum', () => {
 
     expect(description).not.toContain('internalScore');
   });
+
+  it('documents the names of the URL, with no "$"', () => {
+    const description = accountQueryParam('filter')?.description ?? '';
+
+    expect(description).toContain('filter[age][gte]=18');
+
+    expect(description).not.toContain('$');
+  });
 });
 
 // `@ApiTags` stores the route's tags on the handler under this metadata key.

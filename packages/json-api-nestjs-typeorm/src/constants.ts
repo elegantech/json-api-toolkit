@@ -23,3 +23,8 @@ export const JSON_API_EXTRA_MODELS_KEY = 'jsonapi.extraModels' as const;
 export const JSON_API_RESOURCE_FIELD_METADATA = 'jsonapi.resourceField' as const;
 
 export const JSON_API_PRODUCES_METADATA = 'jsonapi.produces' as const;
+
+/**
+ * The name `@IsJsonApiFilter()` registers its constraint under, which tells the DTOs that declare a `filter`.
+ */
+export const JSON_API_FILTER_CONSTRAINT = 'IsJsonApiFilter' as const;

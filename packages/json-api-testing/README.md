@@ -2,9 +2,9 @@
 
 Testing utilities for [JSON:API](https://jsonapi.org) services: validators that check a value against the specification, throwing assertions that narrow its type and `expect` matchers — plus, for services that speak the Elegant toolkit dialect, a typed query-string builder and a supertest agent.
 
-The spec helpers work against any JSON:API server. What belongs to the toolkit — the `$` filter dialect and the pagination meta — sits behind its own entry points.
+The spec helpers work against any JSON:API server. What belongs to the toolkit — the filter dialect and the pagination meta — sits behind its own entry points.
 
-Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic types + the `$` filter dialect).
+Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic types + the filter dialect).
 
 ## Install
 
@@ -81,7 +81,7 @@ assertJsonApiDocument(body); // `body` is a `JsonApiDocument` from here on
 
 ## Query strings
 
-`jsonApiQuery` serializes a typed query into the bracket notation that Express' extended query parser reads. Filter operators are typed after the dialect of `@elegantech/json-api-core`:
+`jsonApiQuery` serializes a typed query into the bracket notation that Express' extended query parser reads. A filter is written as in code, with the `$` operators of `@elegantech/json-api-core` and nested relations, and comes out with the names a URL takes:
 
 ```ts
 import { jsonApiQuery } from '@elegantech/json-api-testing/toolkit';
@@ -98,12 +98,12 @@ jsonApiQuery({
   include: 'author',
   fields: { articles: ['title', 'body'] },
 });
-// ?filter[status]=published&filter[views][$gte]=100&filter[author][name][$ilike]=jane
-//   &filter[$or][0][lang]=en&filter[$or][1][lang]=es&page[number]=2&page[size]=10
+// ?filter[status]=published&filter[views][gte]=100&filter[author.name][ilike]=jane
+//   &filter[or][0][lang]=en&filter[or][1][lang]=es&page[number]=2&page[size]=10
 //   &sort=-createdAt,title&include=author&fields[articles]=title,body
 ```
 
-It returns `''` for an empty query and a string starting with `?` otherwise. Keys and values are percent-encoded; the brackets, the `$` of the operators and the commas that join list values stay literal.
+It returns `''` for an empty query and a string starting with `?` otherwise. Keys and values are percent-encoded; the brackets and the commas that join list values stay literal.
 
 ## Supertest agent
 

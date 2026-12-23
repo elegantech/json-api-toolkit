@@ -41,7 +41,12 @@ import {
 } from '#/entity/entity-metadata.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
-import { type ClassType, DEFAULT_PAGE_SIZE, type IJsonApiError } from '@elegantech/json-api-core';
+import {
+  type ClassType,
+  DEFAULT_PAGE_SIZE,
+  formatFilterParameter,
+  type IJsonApiError,
+} from '@elegantech/json-api-core';
 
 import { andColumnConditions } from './and-column-conditions.js';
 
@@ -158,8 +163,8 @@ const setDeep = (target: Record<string, unknown>, path: string[], value: unknown
 /**
  * Adds a column `condition` at the nested `path` of a `where` object. A path that already holds one keeps it: a row has
  * to meet both, because every condition the client sends is part of the filter. That happens with several operators on
- * one field (`filter[age][$gte]=18&filter[age][$lte]=65`) and with one field spelled both nested and dotted
- * (`filter[author][name]` next to `filter[author.name]`).
+ * one field (`filter[age][gte]=18&filter[age][lte]=65`) and, in a filter built in code, with one field spelled both
+ * nested and dotted (`author: { name }` next to `'author.name'`).
  */
 const addCondition = (target: Record<string, unknown>, path: string[], condition: unknown): void => {
   let cursor = target;
@@ -217,9 +222,6 @@ const expandNode = (target: Record<string, unknown>, path: string[], node: unkno
     expandNode(target, [...path, key], value);
   }
 };
-
-const formatFilterParameter = (path: string[], operator?: string): string =>
-  `filter${path.map((segment) => `[${segment}]`).join('')}${operator ? `[${operator}]` : ''}`;
 
 const invalidUuidError = (path: string[], operator: string | undefined, value: unknown): IJsonApiError => ({
   status: '422',
@@ -322,7 +324,7 @@ type FieldPathResolution =
 
 /**
  * The query axis a path is walked for. Both are checked **per segment**, not only on the leaf: a relation declared
- * `filterable: false` must not be a way around itself — `filter[credentials][id]` would otherwise reach through a
+ * `filterable: false` must not be a way around itself — `filter[credentials.id]` would otherwise reach through a
  * relation the resource refuses to expose to the query surface. Checking every segment also means the refusal is
  * reported where it happens, at the exact segment, like an unknown segment already is.
  */
@@ -406,7 +408,7 @@ const unknownFieldError = (path: string[], segment: string, target: 'filter' | '
 
 /**
  * A relation has no value of its own: it is always filtered through the fields of the related resource
- * (`filter[author][id]=…`). A scalar or an operator placed directly on it (`filter[author]=…`, `filter[author][$in]=…`)
+ * (`filter[author.id]=…`). A scalar or an operator placed directly on it (`filter[author]=…`, `filter[author][in]=…`)
  * describes nothing about the resource — and reached TypeORM, which walks the string as if it were an object of
  * properties and answered a 500.
  */
@@ -416,7 +418,7 @@ const relationShapeError = (path: string[], segment: string): IJsonApiError => (
   title: 'Invalid filter',
   detail:
     `"${segment}" is a relation of this resource: filter it through a field of the related resource ` +
-    `(e.g. ${formatFilterParameter(path)}[id]=…), not with a value or an operator of its own.`,
+    `(e.g. ${formatFilterParameter([...path, 'id'])}=…), not with a value or an operator of its own.`,
   source: { parameter: formatFilterParameter(path) },
 });
 
@@ -535,17 +537,21 @@ const validateFilterFields = (
 
       for (const operator of Object.keys(value)) {
         if (JSONB_ONLY_OPERATORS.has(operator) && !isJsonb) {
-          typeErrors.push(operatorTypeError(fullPath, operator, `Operator "${operator}" requires a jsonb column.`));
+          typeErrors.push(
+            operatorTypeError(fullPath, operator, `Operator "${operator.slice(1)}" requires a jsonb column.`)
+          );
         } else if (OPERATORS_INVALID_ON_JSONB.has(operator) && isJsonb) {
           typeErrors.push(
             operatorTypeError(
               fullPath,
               operator,
-              `Operator "${operator}" cannot be applied to a jsonb column; use a $valueInAnyKey* operator instead.`
+              `Operator "${operator.slice(1)}" cannot be applied to a jsonb column; use a valueInAnyKey* operator instead.`
             )
           );
         } else if (ARRAY_ONLY_OPERATORS.has(operator) && !resolution.isArray) {
-          typeErrors.push(operatorTypeError(fullPath, operator, `Operator "${operator}" requires an array column.`));
+          typeErrors.push(
+            operatorTypeError(fullPath, operator, `Operator "${operator.slice(1)}" requires an array column.`)
+          );
         }
       }
     }
@@ -554,11 +560,14 @@ const validateFilterFields = (
 
 /**
  * Converts a `filter` object to a TypeORM `where`. The base group is one AND object; each `$or` group is an additional
- * root-level object (TypeORM ORs the array). Supports `filter[field]=v`, `filter[field][$op]=v`,
- * `filter[relation][field]=v`, and `filter[$or][n][...]`. Every condition on one field is kept — several operators, or
- * one field spelled both nested and dotted, are AND-ed. A relation is only ever filtered through the related resource's
- * fields — `filter[relation]=v` and `filter[relation][$op]=v` are rejected — and a column only with a value or a group
- * of known operators — `filter[field][anythingElse]=v` is rejected.
+ * root-level object (TypeORM ORs the array). It takes the structure a URL is translated into: a field with a value or
+ * with `$` operators, a relation with the fields of the related resource (nested, or as a dotted key), and `$or` with a
+ * list of groups. Every condition on one field is kept — several operators, or one field spelled both nested and
+ * dotted, are AND-ed. A relation is only ever filtered through the related resource's fields — a value or an operator
+ * of its own is rejected — and a column only with a value or a group of known operators — any other object is
+ * rejected.
+ *
+ * Errors name each parameter as a URL spells it (`filter[relation.field][op]`), wherever the filter came from.
  *
  * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, one it declares
  *   `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent), a value or operator placed
@@ -608,9 +617,8 @@ export function buildWhere<TEntity extends object>(
   // mixing top-level keys with `$or` ORs the base group with each `$or` group.
   const where: Record<string, unknown>[] = Object.keys(andObject).length > 0 ? [andObject] : [];
 
-  // Express's extended query parser delivers `filter[$or][0][…]` groups as an
-  // ARRAY (numeric keys → qs array); programmatic callers pass an object.
-  // Accept both forms — same as the DTO validator.
+  // The filter of a URL carries its groups as an ARRAY; programmatic callers may
+  // pass an object. Accept both forms — same as the DTO validator.
   const orGroups = Array.isArray($or) ? $or : isPlainObject($or) ? Object.values($or) : [];
 
   for (const group of orGroups) {

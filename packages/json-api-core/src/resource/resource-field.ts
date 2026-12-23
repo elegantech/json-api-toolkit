@@ -20,7 +20,7 @@
  * union or a literal, making contradictory values a compile error.
  *
  * > **`hidden` is not secrecy.** It removes a field from responses and from nothing else: a hidden field stays filterable
- * > and sortable, so `filter[secret][$like]=…` still probes its value and `sort=secret` still leaks its ordering. That is
+ * > and sortable, so `filter[secret][like]=…` still probes its value and `sort=secret` still leaks its ordering. That is
  * > deliberate — a resource may hide a column because what it serves is derived from it (a jsonb locale map whose
  * > resolved text ships instead) while searching inside it is exactly what the column is for. A genuinely secret field
  * > must declare all three: `{ hidden: true, filterable: false, sortable: false }`.
