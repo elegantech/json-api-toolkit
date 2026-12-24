@@ -1,5 +1,4 @@
 ---
-'@elegantech/json-api-core': patch
 '@elegantech/json-api-nestjs-typeorm': minor
 ---
 
