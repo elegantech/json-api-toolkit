@@ -37,7 +37,12 @@ The JSON:API specification deliberately leaves filtering strategies to implement
 ?filter[data][valueInAnyKeyIlike]=x  # Postgres jsonb dictionaries
 ```
 
-Every condition in a group must hold, including several on the same field: `?filter[age][gte]=18&filter[age][lte]=65` is a range, and a contradictory pair matches nothing. `or` is the only way to make conditions alternatives.
+Every condition must hold, including several on the same field: `?filter[age][gte]=18&filter[age][lte]=65` is a range, and a contradictory pair matches nothing. `or` is the only way to make conditions alternatives. Its number says which group a condition belongs to: a row has to meet every condition of at least one group, and every condition outside them.
+
+```text
+?filter[tenant]=7&filter[or][0][status]=active&filter[or][0][age][gte]=18&filter[or][1][role]=admin
+# tenant = 7 AND ((status = active AND age >= 18) OR role = admin)
+```
 
 Operators: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `in`, `between`, `isnull`, `arrayContains`, `arrayOverlap`, `valueInAnyKeyEq`, `valueInAnyKeyLike`, `valueInAnyKeyIlike`.
 

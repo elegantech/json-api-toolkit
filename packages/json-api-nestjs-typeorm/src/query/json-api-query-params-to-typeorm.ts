@@ -20,6 +20,7 @@ import {
   MoreThan,
   MoreThanOrEqual,
   Not,
+  type ObjectLiteral,
   Raw,
 } from 'typeorm';
 
@@ -49,6 +50,7 @@ import {
 } from '@elegantech/json-api-core';
 
 import { andColumnConditions } from './and-column-conditions.js';
+import { scopeWhere } from './scope-where.js';
 
 const reflector = new Reflector();
 
@@ -559,13 +561,28 @@ const validateFilterFields = (
 };
 
 /**
- * Converts a `filter` object to a TypeORM `where`. The base group is one AND object; each `$or` group is an additional
- * root-level object (TypeORM ORs the array). It takes the structure a URL is translated into: a field with a value or
- * with `$` operators, a relation with the fields of the related resource (nested, or as a dotted key), and `$or` with a
- * list of groups. Every condition on one field is kept — several operators, or one field spelled both nested and
- * dotted, are AND-ed. A relation is only ever filtered through the related resource's fields — a value or an operator
- * of its own is rejected — and a column only with a value or a group of known operators — any other object is
- * rejected.
+ * The conditions of a group, AND-ed in one TypeORM `where` object.
+ */
+const expandGroup = (group: Record<string, unknown>): FindOptionsWhere<ObjectLiteral> => {
+  const where: Record<string, unknown> = {};
+
+  for (const [rawPath, value] of Object.entries(group)) {
+    expandNode(where, rawPath.split('.').filter(Boolean), value);
+  }
+
+  // Dynamic filter objects are built as plain records; TypeORM's FindOptionsWhere
+  // mapped type cannot be constructed with computed keys, so cast at the boundary.
+  return where as FindOptionsWhere<ObjectLiteral>;
+};
+
+/**
+ * Converts a `filter` object to a TypeORM `where`: one object per `$or` group (TypeORM ORs the array), each with the
+ * conditions outside `$or` as well, since a row has to meet those whichever group it matches. It takes the structure a
+ * URL is translated into: a field with a value or with `$` operators, a relation with the fields of the related
+ * resource (nested, or as a dotted key), and `$or` with a list of groups. Every condition on one field is kept —
+ * several operators, or one field spelled both nested and dotted, are AND-ed. A relation is only ever filtered through
+ * the related resource's fields — a value or an operator of its own is rejected — and a column only with a value or a
+ * group of known operators — any other object is rejected.
  *
  * Errors name each parameter as a URL spells it (`filter[relation.field][op]`), wherever the filter came from.
  *
@@ -604,42 +621,21 @@ export function buildWhere<TEntity extends object>(
     throw new JsonApiHttpException(unprocessableErrors, HttpStatus.UNPROCESSABLE_ENTITY);
   }
 
-  const { $or, ...rest } = filter;
+  const { $or, ...base } = filter;
 
-  const andObject: Record<string, unknown> = {};
-
-  for (const [rawPath, value] of Object.entries(rest)) {
-    expandNode(andObject, rawPath.split('.').filter(Boolean), value);
-  }
-
-  // Each array entry is OR-ed by TypeORM. Drop the base AND object when it is
-  // empty so a pure `$or` filter doesn't degrade to `WHERE TRUE OR …`. A filter
-  // mixing top-level keys with `$or` ORs the base group with each `$or` group.
-  const where: Record<string, unknown>[] = Object.keys(andObject).length > 0 ? [andObject] : [];
+  const baseWhere = expandGroup(base);
 
   // The filter of a URL carries its groups as an ARRAY; programmatic callers may
   // pass an object. Accept both forms — same as the DTO validator.
   const orGroups = Array.isArray($or) ? $or : isPlainObject($or) ? Object.values($or) : [];
 
-  for (const group of orGroups) {
-    if (!isPlainObject(group)) {
-      continue;
-    }
+  // A group without conditions is left out: it would match every row and undo the others.
+  const groups = orGroups
+    .filter((group) => isPlainObject(group))
+    .map((group) => expandGroup(group))
+    .filter((group) => Object.keys(group).length > 0);
 
-    const part: Record<string, unknown> = {};
-
-    for (const [rawPath, value] of Object.entries(group)) {
-      expandNode(part, rawPath.split('.').filter(Boolean), value);
-    }
-
-    if (Object.keys(part).length > 0) {
-      where.push(part);
-    }
-  }
-
-  // Dynamic filter objects are built as plain records; TypeORM's FindOptionsWhere
-  // mapped type cannot be constructed with computed keys, so cast at the boundary.
-  return (where.length > 0 ? where : [{}]) as FindOptionsWhere<TEntity>[];
+  return (groups.length > 0 ? scopeWhere(groups, baseWhere) : [baseWhere]) as FindOptionsWhere<TEntity>[];
 }
 
 /**

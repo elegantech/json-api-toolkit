@@ -230,6 +230,13 @@ describe('filter parameters over HTTP', () => {
           'filter[or][0][title]=Dubliners&filter[or][1][author.name]=Ana&filter[or][1][title]=Exiles',
           ['Dubliners', 'Exiles'],
         ],
+        // What is outside the groups holds in each of them.
+        ['filter[title]=Ulysses&filter[or][0][title]=Exiles', []],
+        [`filter[author.id]=${ANA}&filter[or][0][title]=Dubliners&filter[or][1][title]=Exiles`, ['Exiles']],
+        [
+          'filter[views][gte]=5&filter[views][lt]=20&filter[or][0][views][between]=10,40&filter[or][1][title]=Dubliners',
+          ['Exiles', 'Ulysses'],
+        ],
         // Encoded, as `URLSearchParams` and most clients send them.
         ['filter%5Bor%5D%5B0%5D%5Bauthor.name%5D%5Bilike%5D=an', ['Exiles', 'Ulysses']],
       ];

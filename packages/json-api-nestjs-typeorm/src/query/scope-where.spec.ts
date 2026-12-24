@@ -169,15 +169,14 @@ class ScopeLog {
 }
 
 describe('scopeWhere over what the filter dialect builds', () => {
-  it('scopes the base condition and every $or group', () => {
+  it('scopes every $or group, next to the conditions outside them', () => {
     const { where } = buildFindManyOptions(ScopeLog, {
       filter: { profile: { name: 'Ana' }, $or: [{ kind: 'a' }, { kind: 'b' }] },
     });
 
     expect(scopeWhere(where, { profile: { id: 'p-1' } })).toEqual([
-      { profile: { name: 'Ana', id: 'p-1' } },
-      { kind: 'a', profile: { id: 'p-1' } },
-      { kind: 'b', profile: { id: 'p-1' } },
+      { kind: 'a', profile: { name: 'Ana', id: 'p-1' } },
+      { kind: 'b', profile: { name: 'Ana', id: 'p-1' } },
     ]);
   });
 });
