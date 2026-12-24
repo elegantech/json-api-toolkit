@@ -13,9 +13,10 @@ export const isOperatorObject = (object: Record<string, unknown>): boolean => {
 };
 
 /**
- * Recursively validates a `filter` node against the toolkit filter dialect: primitives are equality matches,
- * `$`-prefixed leaf objects are operator matches, plain keys are field / relation nesting, and `$or` carries an
- * array/object of sub-groups. Keys may only start with `$` when they form an operator leaf.
+ * Recursively validates a `filter` node against the toolkit filter dialect, in the structure `parseFilterParameters`
+ * gives it (not the one a URL is parsed into): primitives are equality matches, `$`-prefixed leaf objects are operator
+ * matches, plain keys are field / relation nesting, and `$or` carries an array/object of sub-groups. Keys may only
+ * start with `$` when they form an operator leaf.
  *
  * Non-object nodes are always valid (they are equality leaves); callers that require the top-level `filter` to be an
  * object must check that separately.

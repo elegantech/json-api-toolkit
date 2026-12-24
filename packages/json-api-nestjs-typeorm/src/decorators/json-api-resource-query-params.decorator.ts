@@ -2,8 +2,7 @@ import { Query } from '@nestjs/common';
 
 import type { ResourceClass } from '@elegantech/json-api-core';
 
-import { JsonApiSingleQueryParamsDto } from '#/dto/json-api-query-params.dto.js';
-import { JsonApiQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
+import { JsonApiResourceQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
 
 /**
  * Binds JSON:API single-resource query params (`include` / `fields` / `filter`) to a DTO parameter, transforming +
@@ -17,4 +16,4 @@ import { JsonApiQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
  */
 export const JsonApiResourceQueryParams = <TEntity extends object>(
   _entity: ResourceClass<TEntity>
-): ParameterDecorator => Query(new JsonApiQueryParamsPipe(JsonApiSingleQueryParamsDto));
+): ParameterDecorator => Query(JsonApiResourceQueryParamsPipe);

@@ -1,5 +1,5 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE, ApplicationConfig } from '@nestjs/core';
 
 import { JsonApiAllExceptionsFilter } from '#/filters/json-api-all-exceptions.filter.js';
 import { JsonApiBadRequestExceptionFilter } from '#/filters/json-api-bad-request-exception.filter.js';
@@ -8,7 +8,7 @@ import { JsonApiNotFoundExceptionFilter } from '#/filters/json-api-not-found-exc
 import { JsonApiUnprocessableEntityExceptionFilter } from '#/filters/json-api-unprocessable-entity-exception.filter.js';
 import { JsonApiInterceptor } from '#/interceptors/json-api.interceptor.js';
 import { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from '#/json-api-module-options.js';
-import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
+import { JsonApiModuleValidationPipe } from '#/pipes/json-api-module-validation.pipe.js';
 
 /**
  * Plugs the JSON:API request/response pipeline into a Nest application.
@@ -33,9 +33,9 @@ import { JsonApiValidationPipe } from '#/pipes/json-api-validation.pipe.js';
     { provide: JSON_API_MODULE_OPTIONS, useValue: {} satisfies IJsonApiModuleOptions },
     {
       provide: APP_PIPE,
-      useFactory: (options: IJsonApiModuleOptions): JsonApiValidationPipe =>
-        new JsonApiValidationPipe(options.validation),
-      inject: [JSON_API_MODULE_OPTIONS],
+      useFactory: (options: IJsonApiModuleOptions, applicationConfig: ApplicationConfig): JsonApiModuleValidationPipe =>
+        new JsonApiModuleValidationPipe(options, applicationConfig),
+      inject: [JSON_API_MODULE_OPTIONS, ApplicationConfig],
     },
     { provide: APP_INTERCEPTOR, useClass: JsonApiInterceptor },
     // Catch-all — registered FIRST: Nest consults global filters in reverse

@@ -2,8 +2,7 @@ import { Query } from '@nestjs/common';
 
 import type { ResourceClass } from '@elegantech/json-api-core';
 
-import { JsonApiQueryParamsDto } from '#/dto/json-api-query-params.dto.js';
-import { JsonApiQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
+import { JsonApiCollectionQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
 
 /**
  * Binds JSON:API collection query params (`page` / `sort` / `filter` / `include` / `fields`) to a DTO parameter,
@@ -16,4 +15,4 @@ import { JsonApiQueryParamsPipe } from '#/pipes/json-api-query-params.pipe.js';
  */
 export const JsonApiCollectionQueryParams = <TEntity extends object>(
   _entity: ResourceClass<TEntity>
-): ParameterDecorator => Query(new JsonApiQueryParamsPipe(JsonApiQueryParamsDto));
+): ParameterDecorator => Query(JsonApiCollectionQueryParamsPipe);

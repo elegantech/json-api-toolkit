@@ -6,6 +6,7 @@
 export type JsonApiFieldsDto = Record<string, string[]>;
 
 /**
- * Raw `filter` object as parsed from the query string.
+ * `filter` object in the structure the toolkit reads, with `$` operators and nested relations. `parseFilterParameters`
+ * builds it from the parameters of a URL.
  */
 export type JsonApiFilterDto = Record<string, unknown>;

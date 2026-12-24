@@ -301,7 +301,7 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
       });
 
       describe('query-parameters-families', () => {
-        it.fails('filters with names the specification allows (#54)', async () => {
+        it('filters with names the specification allows', async () => {
           const { status, body } = await api.get('/articles?filter[views][gte]=20');
 
           expect(status).toBe(200);
@@ -309,8 +309,24 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(ids(body.data)).toEqual(['2']);
         });
 
-        it.fails('answers 400 to a name with a reserved character (#54)', async () => {
-          const { status } = await api.get('/articles?filter[views][$gte]=20');
+        it('filters with a relationship path, whose names are separated by dots', async () => {
+          const { status, body } = await api.get('/articles?sort=id&filter[author.name]=Ana');
+
+          expect(status).toBe(200);
+
+          expect(ids(body.data)).toEqual(['1', '3']);
+        });
+
+        it('answers 400 to a name with a reserved character', async () => {
+          const { status, body } = await api.get('/articles?filter[views][$gte]=20');
+
+          expect(status).toBe(400);
+
+          expect(body.errors).toMatchObject([{ source: { parameter: 'filter[views][$gte]' } }]);
+        });
+
+        it('answers 400 to a name that does not start and end with an allowed character', async () => {
+          const { status } = await api.get('/articles?filter[_]=20');
 
           expect(status).toBe(400);
         });

@@ -84,22 +84,22 @@ describe('assertRequiredFilters', () => {
       assertRequiredFilters({ $or: [{ profile: { id: 'p-1' } }, { day: '2026-09-01' }] }, ['profile.id'])
     );
 
-    expect(errors[0]?.source).toEqual({ parameter: 'filter[profile][id]' });
+    expect(errors[0]?.source).toEqual({ parameter: 'filter[profile.id]' });
   });
 
   it('points at the parameter the client did not send', () => {
     const { errors } = refusalOf(() => assertRequiredFilters(undefined, ['profile.id']));
 
-    expect(errors[0]?.source).toEqual({ parameter: 'filter[profile][id]' });
+    expect(errors[0]?.source).toEqual({ parameter: 'filter[profile.id]' });
 
-    expect(errors[0]?.detail).toContain('`filter[profile][id]`');
+    expect(errors[0]?.detail).toContain('`filter[profile.id]`');
   });
 
   it('reports every unsatisfied path at once, not just the first', () => {
     const { errors } = refusalOf(() => assertRequiredFilters({}, ['profile.id', 'day']));
 
     expect(errors.map((error) => error.source)).toEqual([
-      { parameter: 'filter[profile][id]' },
+      { parameter: 'filter[profile.id]' },
       { parameter: 'filter[day]' },
     ]);
   });

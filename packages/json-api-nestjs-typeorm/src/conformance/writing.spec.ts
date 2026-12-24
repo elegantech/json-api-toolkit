@@ -199,7 +199,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
 
           expect(status).toBe(200);
 
-          const { body } = await api.get('/articles?filter[author][id][$isnull]=true');
+          const { body } = await api.get('/articles?filter[author.id][isnull]=true');
 
           expect((body.data as { id: string }[]).map(({ id }) => id)).toContain('1');
         });

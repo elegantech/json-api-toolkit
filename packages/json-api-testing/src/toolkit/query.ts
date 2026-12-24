@@ -1,4 +1,4 @@
-import type { FilterOp } from '@elegantech/json-api-core';
+import { type FilterOp, isOperatorObject, isPlainObject } from '@elegantech/json-api-core';
 
 /**
  * Scalar filter value; numbers and booleans are stringified on serialization.
@@ -21,13 +21,13 @@ export type FilterOperatorMap = Partial<Record<FilterOp, FilterOperatorValue>>;
 export type FilterValue = FilterScalar | FilterOperatorMap;
 
 /**
- * Filters for a set of fields, allowing one relation-nesting level (`filter[author][name][$ilike]=...`).
+ * Filters for a set of fields, allowing one relation-nesting level (`{ author: { name: { $ilike: 'jane' } } }`).
  */
 export type FilterFields = Record<string, FilterValue | Record<string, FilterValue>>;
 
 /**
- * The `filter` member of the Elegant toolkit dialect: field filters plus optional `$or` groups, serialized with numeric
- * indices (`filter[$or][0][status]=active`).
+ * The `filter` member of the Elegant toolkit dialect: field filters plus optional `$or` groups. It is written as a
+ * filter built in code, with `$` operators; {@link jsonApiQuery} gives it the names of a URL.
  *
  * The index signature includes the `$or` group type (instead of intersecting `FilterFields` with a `$or`-only member)
  * so object literals with `$or` remain directly assignable.
@@ -54,46 +54,68 @@ const isFilterScalar = (value: unknown): value is FilterScalar =>
 
 const encodeScalar = (value: FilterScalar): string => encodeURIComponent(String(value));
 
-// Key segments keep `$` literal so operator and `$or` keys stay readable (`filter[age][$gte]=1`); `qs` decodes both
-// forms identically.
-const encodeKey = (key: string): string => encodeURIComponent(key).replaceAll('%24', '$');
-
 const encodeList = (value: string | readonly string[]): string =>
   typeof value === 'string' ? encodeScalar(value) : value.map((entry) => encodeScalar(entry)).join(',');
 
-const appendFilterEntry = (parts: string[], keyPath: string, value: unknown): void => {
+const encodeFilterValue = (value: unknown): string | undefined => {
   if (isFilterScalar(value)) {
-    parts.push(`${keyPath}=${encodeScalar(value)}`);
-
-    return;
+    return encodeScalar(value);
   }
 
-  if (Array.isArray(value)) {
-    if (value.every((entry) => isFilterScalar(entry))) {
-      // Operator array values ($in, $between, $arrayContains, $arrayOverlap) join with commas.
-      parts.push(`${keyPath}=${value.map((entry) => encodeScalar(entry)).join(',')}`);
-    } else {
-      // $or groups: arrays of field-filter objects, serialized with numeric indices.
-      for (const [index, entry] of value.entries()) {
-        appendFilterEntry(parts, `${keyPath}[${index}]`, entry);
-      }
+  // The values of $in, $between, $arrayContains and $arrayOverlap join with commas.
+  return Array.isArray(value) && value.every((entry) => isFilterScalar(entry))
+    ? encodeList(value.map(String))
+    : undefined;
+};
+
+/**
+ * Appends one parameter per condition of `fields`. The path of a field goes in the first brackets, with dots between
+ * its names, and the operator in the second ones, without its `$`: `filter[author.name][ilike]=jane`. `path` is the
+ * relation `fields` belong to.
+ */
+const appendFilterFields = (
+  parts: string[],
+  prefix: string,
+  fields: Record<string, unknown>,
+  path: readonly string[] = []
+): void => {
+  const append = (parameter: string, value: unknown): void => {
+    const encoded = encodeFilterValue(value);
+
+    if (encoded !== undefined) {
+      parts.push(`${parameter}=${encoded}`);
     }
+  };
 
-    return;
-  }
+  for (const [name, value] of Object.entries(fields)) {
+    const fieldPath = [...path, name];
 
-  if (typeof value === 'object' && value !== null) {
-    for (const [key, entry] of Object.entries(value)) {
-      if (entry !== undefined) {
-        appendFilterEntry(parts, `${keyPath}[${encodeKey(key)}]`, entry);
+    const parameter = `${prefix}[${encodeURIComponent(fieldPath.join('.'))}]`;
+
+    if (!isPlainObject(value)) {
+      append(parameter, value);
+    } else if (isOperatorObject(value)) {
+      for (const [operator, operand] of Object.entries(value)) {
+        append(`${parameter}[${operator.slice(1)}]`, operand);
       }
+    } else {
+      appendFilterFields(parts, prefix, value, fieldPath);
     }
   }
 };
 
+const appendFilter = (parts: string[], { $or = [], ...fields }: JsonApiFilter): void => {
+  appendFilterFields(parts, 'filter', fields);
+
+  for (const [index, group] of $or.entries()) {
+    appendFilterFields(parts, `filter[or][${index}]`, group);
+  }
+};
+
 /**
- * Serializes a {@link JsonApiQuery} into a query string using bracket notation (`filter[age][$gte]=18`,
- * `page[number]=2`, `fields[users]=name,email`), the format Express' extended query parser (`qs`) round-trips.
+ * Serializes a {@link JsonApiQuery} into a query string using bracket notation (`filter[age][gte]=18`,
+ * `filter[or][0][author.name]=Jane`, `page[number]=2`, `fields[users]=name,email`), the names the server package reads
+ * once `qs` has parsed them.
  *
  * Keys and values are percent-encoded with `encodeURIComponent`, keeping the structural `[`/`]` of the key path and the
  * commas joining list values literal.
@@ -104,7 +126,7 @@ export const jsonApiQuery = (query: JsonApiQuery): string => {
   const parts: string[] = [];
 
   if (query.filter !== undefined) {
-    appendFilterEntry(parts, 'filter', query.filter);
+    appendFilter(parts, query.filter);
   }
 
   if (query.page?.number !== undefined) {
@@ -125,7 +147,7 @@ export const jsonApiQuery = (query: JsonApiQuery): string => {
 
   if (query.fields !== undefined) {
     for (const [resourceType, fieldList] of Object.entries(query.fields)) {
-      parts.push(`fields[${encodeKey(resourceType)}]=${encodeList(fieldList)}`);
+      parts.push(`fields[${encodeURIComponent(resourceType)}]=${encodeList(fieldList)}`);
     }
   }
 

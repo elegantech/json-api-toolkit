@@ -52,4 +52,16 @@ export interface IJsonApiModuleOptions {
    * How routes under `@JsonApiController` negotiate `Accept` — see {@link IJsonApiNegotiationOptions}.
    */
   negotiation?: IJsonApiNegotiationOptions;
+
+  /**
+   * Also accepts `filter` parameters with the names of earlier versions: `filter[age][$gte]`, `filter[author][name]`
+   * and `filter[$or][0][…]` next to `filter[age][gte]`, `filter[author.name]` and `filter[or][0][…]`, even in one
+   * request. For an application whose clients move to the new names one at a time; the specification does not allow the
+   * old ones, so it does not conform while this is on. Defaults to `false`, which answers `400` to them, and will be
+   * removed in 1.0.
+   *
+   * While it is on, the last brackets are an operator whenever they name one: `filter[author][in]` compares `author`,
+   * and a field called `in` is written `filter[author.in]`.
+   */
+  legacyFilterNames?: boolean;
 }

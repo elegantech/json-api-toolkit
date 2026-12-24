@@ -205,13 +205,14 @@ export const buildJsonApiQueryParamsDecorators = (
         style: 'deepObject',
         explode: true,
         schema: { type: 'object', additionalProperties: true },
-        // `filter` has no enum form — its keys are nested relation paths, `$or` groups
-        // and per-operator objects — so the `filterable` axis is documented in prose
+        // `filter` has no enum form — its keys are relation paths, `or` groups and
+        // per-operator objects — so the `filterable` axis is documented in prose
         // instead. The enforcement is not in the document: the query layer answers 400
         // for a field this list omits.
         description:
-          'JSON:API filter, e.g. `filter[name]=foo`, `filter[age][$gte]=18`, `filter[$or][0][...]`. ' +
-          'Operators: $eq, $ne, $gt, $gte, $lt, $lte, $like, $ilike, $in, $between, $isnull.' +
+          'JSON:API filter, e.g. `filter[name]=foo`, `filter[age][gte]=18`, `filter[author.name][ilike]=jane`, ' +
+          '`filter[or][0][name]=foo&filter[or][1][name]=bar`. ' +
+          'Operators: eq, ne, gt, gte, lt, lte, like, ilike, in, between, isnull.' +
           (filterColumns.length > 0
             ? ` Filterable fields: ${filterColumns.join(', ')} (plus fields of included relations, via dot-notation). Any other field is rejected with 400.`
             : ''),
