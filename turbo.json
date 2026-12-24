@@ -16,8 +16,7 @@
       "outputs": ["coverage/**"]
     },
     "lint:types": {
-      "dependsOn": ["^build"],
-      "outputs": ["**/*.tsbuildinfo", "!node_modules/**"]
+      "dependsOn": ["^build"]
     },
     "@elegantech/json-api-nestjs-typeorm#test": {
       "dependsOn": ["^build", "build"]
