@@ -84,6 +84,7 @@
   },
   "packageManager": "nub@0.11.8",
   "allowScripts": {
+    "@nestjs/core": false,
     "@scarf/scarf": false,
     "@swc/core": true
   }

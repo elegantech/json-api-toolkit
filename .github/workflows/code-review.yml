@@ -60,11 +60,10 @@ jobs:
       - name: Test
         run: nub run test
 
-  # The published packages promise more than development runs: `engines.node >=24` while it happens
-  # on the Node pinned in .node-version, and `@nestjs/* ^11 || ^12` as peers while it happens on 12
-  # alone — and the first consumer runs 11. These legs keep both ranges honest by building and
-  # testing every other pair, down to the oldest stack a consumer can run. The pair development
-  # uses is excluded: the `ci` job above already covers it as shipped.
+  # The published packages promise more than development runs: Node 24 in `engines` while it happens
+  # on the one pinned in .node-version, and Nest 11 as a peer while it happens on 12 alone — and the
+  # first consumer runs 11. These legs keep both ranges honest by building and testing the other
+  # pairs. The one development uses is missing: the `ci` job above already covers it as shipped.
   compat:
     runs-on: ubuntu-26.04
     permissions:
@@ -73,11 +72,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['24', '26']
-        nest: ['11', '12']
-        exclude:
-          - node: '26'
+        include:
+          # The lowest versions the server package declares, in `engines` and `peerDependencies`:
+          # this leg moves when they do. The others take the newest release of their Node major,
+          # with the newest Nest 11 or the Nest 12 of nub.lock.
+          - node: '24.11.0'
+            nest: '11.0.2'
+          - node: '24'
             nest: '12'
+          - node: '26'
+            nest: '11'
 
     name: node-${{ matrix.node }}-nest-${{ matrix.nest }}
 
@@ -100,10 +104,10 @@ jobs:
       # setup-nub only warns when it cannot provision the Node it was asked for, and nub then falls
       # back to the pin: without this check the leg would pass on the development Node.
       - name: Check Node ${{ matrix.node }}
-        run: test "$(nub -p 'process.versions.node.split(".")[0]')" = '${{ matrix.node }}'
+        run: nub -p process.versions.node | grep -E '^${{ matrix.node }}(\.|$)'
 
       # Nest 12 is what nub.lock ships, so it has no map and installs frozen. The other majors take
-      # the versions committed in .github/nest-matrix/<major>.json (a map rather than the matrix
+      # the versions committed in .github/nest-matrix/<version>.json (a map rather than the matrix
       # value interpolated into every name, because @nestjs/mapped-types does not follow the Nest
       # major). The edit and the lockfile it rewrites live in the runner and never reach the repo.
       - name: Pin Nest ${{ matrix.nest }}
