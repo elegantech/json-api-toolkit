@@ -85,28 +85,27 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # The committed pin is not this leg's Node, so setup-nub leaves Node alone: nub provisions the
-      # one the next step pins, on first use.
+      # `node-version` is this leg's Node, not the committed pin: setup-nub exports it as
+      # NODE_EXECUTABLE, which nub puts ahead of .node-version for the rest of the job. The turbo
+      # tasks only see it because turbo.json lists it in `globalEnv`.
       - name: Setup nub
         uses: nubjs/setup-nub@v0
         with:
-          provision-node: false
+          node-version: ${{ matrix.node }}
           cache: true
+          # The cache also holds the Node, but its key only hashes the committed pin: without a prefix
+          # every job shares one entry, and those on another Node download theirs on every run.
+          cache-key-prefix: node-${{ matrix.node }}
 
-      # nub runs the project's pin whatever Node is on PATH, so the leg moves the pin in its own
-      # checkout, with the command development uses. The pin only names the major: the exact
-      # release nub resolves is kept for the turbo cache key below.
-      - name: Pin Node ${{ matrix.node }}
-        id: node
-        run: |
-          nub node pin ${{ matrix.node }}
-          echo "version=$(nub -p process.version)" >> "$GITHUB_OUTPUT"
+      # setup-nub only warns when it cannot provision the Node it was asked for, and nub then falls
+      # back to the pin: without this check the leg would pass on the development Node.
+      - name: Check Node ${{ matrix.node }}
+        run: test "$(nub -p 'process.versions.node.split(".")[0]')" = '${{ matrix.node }}'
 
       # Nest 12 is what nub.lock ships, so it has no map and installs frozen. The other majors take
       # the versions committed in .github/nest-matrix/<major>.json (a map rather than the matrix
       # value interpolated into every name, because @nestjs/mapped-types does not follow the Nest
-      # major). Like the Node pin, the edit and the lockfile it rewrites live in the runner and
-      # never reach the repo.
+      # major). The edit and the lockfile it rewrites live in the runner and never reach the repo.
       - name: Pin Nest ${{ matrix.nest }}
         if: matrix.nest != '12'
         run: nub scripts/use-nest-version.mjs ${{ matrix.nest }}
@@ -120,17 +119,16 @@ jobs:
       - name: Install deps
         run: nub install ${{ matrix.nest != '12' && '--fix-lockfile' || '--frozen-lockfile' }}
 
-      # One cache per leg, keyed on the exact Node release and the Nest major: a leg replays only
-      # results it produced on the same stack. turbo hashes .node-version, which keeps the majors
-      # apart, and the key does the same for the releases of one major. It does not start like the
-      # `ci` job's, whose restore key would otherwise pick these up.
+      # One cache per leg. The key only keeps them apart: turbo already hashes the exact Node release
+      # (in the NODE_EXECUTABLE path) and the lockfile. It does not start like the `ci` job's, whose
+      # restore key would otherwise pick these up.
       - name: Cache turbo
         uses: actions/cache@v6
         with:
           path: .turbo
-          key: ${{ runner.os }}-compat-node-${{ steps.node.outputs.version }}-nest-${{ matrix.nest }}-turbo-${{ github.sha }}
+          key: ${{ runner.os }}-compat-node-${{ matrix.node }}-nest-${{ matrix.nest }}-turbo-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-compat-node-${{ steps.node.outputs.version }}-nest-${{ matrix.nest }}-turbo-
+            ${{ runner.os }}-compat-node-${{ matrix.node }}-nest-${{ matrix.nest }}-turbo-
 
       # Typechecks everything that ships (tsconfig.build.json excludes the specs) and emits the dist
       # the DI canary loads.

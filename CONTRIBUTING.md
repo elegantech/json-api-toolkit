@@ -149,7 +149,7 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 
 The published packages promise more than development runs: `engines.node >=24` while it happens on the Node pinned in `.node-version`, and `@nestjs/* ^11 || ^12` as peers of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, crosses `matrix.node` with `matrix.nest` and runs the build and the suite on each pair (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed, down to the oldest stack a consumer can run. The pair development uses is excluded — the main `ci` job already covers it as shipped. Supporting another major means adding one entry to its axis.
 
-Each leg keeps its own turbo cache, keyed on its exact Node release and its Nest major, so a leg replays only results it produced on the same stack.
+Each leg keeps its own turbo cache, keyed on its Node and Nest majors. turbo hashes the exact Node release and the lockfile, so a leg replays only results produced on the same stack.
 
 ### Nest
 
@@ -165,11 +165,13 @@ To reproduce a Nest leg locally, `node scripts/use-nest-version.mjs 11 && nub in
 
 ### Node
 
-nub runs the project's pin whatever Node is on `PATH`, so each leg moves the pin in its own checkout: `nub node pin <major>` rewrites `.node-version`, and nub provisions that Node on first use. Nothing else changes for the leg, and turbo hashes `.node-version`, so it never replays what the committed pin produced. The pin of a leg only names the major, which is why the turbo cache key also carries the exact release.
+nub runs the project's pin whatever Node is on `PATH`, so each leg passes its major to `nubjs/setup-nub` as `node-version`. The action provisions that Node and exports its path as `NODE_EXECUTABLE`, which nub puts ahead of `.node-version` for the rest of the job.
+
+turbo hides from its tasks the variables `turbo.json` does not declare, so `NODE_EXECUTABLE` is listed in its `globalEnv`. **Without that entry the tasks run on the pinned Node and the leg still passes**, without having tested its own. turbo also hashes the variable, and the path carries the exact release, so a leg never replays what another Node produced.
 
 The root `engines.node` is the range the packages declare, not the development Node, which the pin already carries. `engine-strict` checks it on every install, the legs' included: a dependency that needs a newer Node than the leg's fails the install there.
 
-To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nub run test`. That edits `.node-version`, so restore it with `git checkout` when done — in CI the edit lives and dies in the runner.
+To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nub run test`. That edits `.node-version`, which turbo hashes too, so restore it with `git checkout` when done.
 
 ## Conformance suite
 
