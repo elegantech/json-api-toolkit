@@ -1,6 +1,6 @@
 # @elegantech/json-api-nestjs-typeorm
 
-[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11/12 + TypeORM** (on `@nestjs/platform-express`, or `@nestjs/platform-node` from Nest 12): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
+[JSON:API 1.1](https://jsonapi.org) server implementation for **NestJS 11/12 + TypeORM** (on `@nestjs/platform-express`, or `@nestjs/platform-node` from Nest 12.3): resource decorators, a serializer interceptor, query-string → TypeORM translation with strict validation, runtime OpenAPI DTO generation, JSON:API error envelopes, and abstract CRUD bases.
 
 Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic types + the filter dialect).
 
@@ -10,9 +10,9 @@ Built on [`@elegantech/json-api-core`](../json-api-core) (framework-agnostic typ
 pnpm add @elegantech/json-api-nestjs-typeorm @elegantech/json-api-core
 ```
 
-Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11 or ^12, `@nestjs/swagger` ^11.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`. Requires Node.js >= 24.
+Peer dependencies (your app provides them): `@nestjs/common` / `@nestjs/core` ^11.0.2 or ^12.0.2, `@nestjs/swagger` ^11.4.4 or ^12, `@nestjs/mapped-types` ^2.1 or ^12, `typeorm` ^1, `class-validator`, `class-transformer`, `rxjs`, `reflect-metadata`. Requires Node.js >= 24.11, as TypeORM does.
 
-**HTTP adapters.** `@nestjs/platform-express`, and `@nestjs/platform-node`, which exists from Nest 12 on: the suite runs on both. The package imports neither, so an application installs only the one it uses. The `405` handling reads each adapter's router; on any other adapter, a method a path is not served under answers a plain `404`.
+**HTTP adapters.** `@nestjs/platform-express`, and `@nestjs/platform-node`, which exists from Nest 12.3 on: the suite runs on both. The package imports neither, so an application installs only the one it uses. The `405` handling reads each adapter's router; on any other adapter, a method a path is not served under answers a plain `404`.
 
 ## Quick start
 
