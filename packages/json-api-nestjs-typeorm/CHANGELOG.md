@@ -1,5 +1,16 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.4.0
+
+### Bug Fixes
+
+- Give `filter` parameters names the specification allows. In a URL, dots nest and the second brackets hold the operator, without a `$`: `filter[age][gte]=18`, `filter[author.name][ilike]=jane`, `filter[or][0][status]=active`. The previous names, such as `filter[age][$gte]` and `filter[author][name]`, now answer `400` with the right spelling. `JsonApiModule.forRoot({ legacyFilterNames: true })` accepts both forms while clients move, until 1.0. `source.parameter` and the OpenAPI document use the new names, and filters built in code keep their `$` operators. ([`d2ae4e7`](https://github.com/elegantech/json-api-toolkit/commit/d2ae4e7bc4c5e259156ef4cab835a19295a74521))
+- Apply the filters outside `or` to every group. `filter[a]=1&filter[or][0][b]=2&filter[or][1][c]=3` now means `a = 1 AND (b = 2 OR c = 3)`; it used to mean `a = 1 OR b = 2 OR c = 3`, so a group reached rows the other filters ruled out, including the ones `assertRequiredFilters` demands. A client that relied on the alternative moves that condition into a group of its own. Filters built in code with `$or` change the same way. ([`9555294`](https://github.com/elegantech/json-api-toolkit/commit/9555294792be1a1367ac4e9d6365224ce9e619e3))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.4.0
+
 ## 0.3.1
 
 ### Bug Fixes

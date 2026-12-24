@@ -1,6 +1,6 @@
 {
   "name": "@elegantech/json-api-testing",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "Testing utilities for JSON:API services: spec validators, throwing assertions, Vitest/Jest matchers, a typed query-string builder and a supertest agent for the Elegant toolkit filter dialect.",
   "keywords": [
     "jest",

@@ -1,5 +1,15 @@
 # @elegantech/json-api-testing
 
+## 0.4.0
+
+### Bug Fixes
+
+- Write the filters of `jsonApiQuery` with the names the specification allows: `filter[age][gte]=18`, not `filter[age][$gte]=18`. The object it takes does not change. An earlier version of the server does not read the new names. ([`8abe21b`](https://github.com/elegantech/json-api-toolkit/commit/8abe21b5a9c665ecbea93dbb8e631b46c2f0b064))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.4.0
+
 ## 0.2.0
 
 ### Dependencies
