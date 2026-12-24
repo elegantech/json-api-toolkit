@@ -1,5 +1,11 @@
 # @elegantech/json-api-core
 
+## 0.4.0
+
+### Features
+
+- Add `parseFilterParameters`, which translates the `filter` parameters of a URL into the structure the packages read, and `formatFilterParameter`, which writes the name of one. ([`8abe21b`](https://github.com/elegantech/json-api-toolkit/commit/8abe21b5a9c665ecbea93dbb8e631b46c2f0b064))
+
 ## 0.2.0
 
 ### Code Refactoring
