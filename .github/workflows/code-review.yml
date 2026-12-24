@@ -93,6 +93,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: true
+          # The cache also holds the Node, but its key only hashes the committed pin: without a prefix
+          # every job shares one entry, and those on another Node download theirs on every run.
+          cache-key-prefix: node-${{ matrix.node }}
 
       # setup-nub only warns when it cannot provision the Node it was asked for, and nub then falls
       # back to the pin: without this check the leg would pass on the development Node.
