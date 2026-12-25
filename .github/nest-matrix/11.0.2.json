@@ -1,0 +1,17 @@
+{
+  "$comment": [
+    "The lowest versions the peer ranges of @elegantech/json-api-nestjs-typeorm admit, exact on purpose: this leg",
+    "proves the ranges start where they say. Raising a range means raising its version here, and renaming the file",
+    "and the leg when @nestjs/core moves.",
+    "See 11.json for why this is a map and what a null does."
+  ],
+  "devDependencies": {
+    "@nestjs/common": "11.0.2",
+    "@nestjs/core": "11.0.2",
+    "@nestjs/platform-express": "11.0.2",
+    "@nestjs/testing": "11.0.2",
+    "@nestjs/swagger": "11.4.4",
+    "@nestjs/mapped-types": "2.1.0",
+    "@nestjs/platform-node": null
+  }
+}

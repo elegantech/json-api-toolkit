@@ -16,8 +16,8 @@ export const HTTP_ADAPTERS = ['express', 'node'] as const;
 export type HttpAdapterName = (typeof HTTP_ADAPTERS)[number];
 
 /**
- * Whether the suite cannot run on `adapter`: `@nestjs/platform-node` exists from Nest 12 on, so the Nest 11 leg of CI
- * does not install it. Pairs with `describe.skipIf`.
+ * Whether the suite cannot run on `adapter`: `@nestjs/platform-node` exists from Nest 12.3 on, so the Nest 11 legs of
+ * CI do not install it. Pairs with `describe.skipIf`.
  */
 export const adapterUnavailable = (adapter: HttpAdapterName): boolean => adapter === 'node' && nestOlderThan(12);
 

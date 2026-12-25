@@ -89,7 +89,7 @@ scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the package
 .changeset/  # the Changesets config and the changes not released yet
 ```
 
-- **The packages are what ships.** They support Node `>=24` and, for the server, `@nestjs/* ^11 || ^12`; development runs Node 26 and Nest 12, and CI checks the rest ([CONTRIBUTING → Compatibility matrix](./CONTRIBUTING.md#compatibility-matrix)).
+- **The packages are what ships.** They support Node `>=24` (`>=24.11.0` the server) and, for the server, `@nestjs/*` 11 and 12; development runs Node 26 and Nest 12, and CI checks the rest ([CONTRIBUTING → Compatibility matrix](./CONTRIBUTING.md#compatibility-matrix)).
 - **No inheritance contract.** Consumers never have to extend a toolkit class: any `@Entity()` decorated with `@JsonApiResource` works, and the CRUD bases are optional ([ARCHITECTURE → No consumer inheritance contract](packages/json-api-nestjs-typeorm/ARCHITECTURE.md#no-consumer-inheritance-contract)).
 
 ## Design-doc index

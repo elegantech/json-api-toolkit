@@ -3,8 +3,8 @@
 // then leaves the install to the caller.
 //
 // This exists because the toolkit declares `@nestjs/* ^11 || ^12` as peers while
-// developing against 12 alone: without a leg that installs 11, the range is a promise
-// nothing checks — and the first consumer runs 11.
+// developing against 12 alone: without legs that install 11, its lowest release included,
+// the range is a promise nothing checks — and the first consumer runs 11.
 //
 // Only CI runs this. It edits package.json in place, so a local run leaves the tree
 // dirty; `git checkout` puts it back.
@@ -12,13 +12,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 
-const major = process.argv[2];
+const version = process.argv[2];
 
-if (!major) {
-  throw new Error('Usage: node scripts/use-nest-version.mjs <major>   (e.g. 11)');
+if (!version) {
+  throw new Error('Usage: node scripts/use-nest-version.mjs <version>   (a file of .github/nest-matrix, e.g. 11)');
 }
 
-const mapPath = path.join('.github', 'nest-matrix', `${major}.json`);
+const mapPath = path.join('.github', 'nest-matrix', `${version}.json`);
 
 const { devDependencies } = JSON.parse(readFileSync(mapPath, 'utf8'));
 
@@ -42,7 +42,7 @@ writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 // The runner log is the only place this reports what it pinned, so writing it out is the point.
 process.stdout.write(
-  `Nest ${major}: ${Object.entries(devDependencies)
+  `Nest ${version}: ${Object.entries(devDependencies)
     .map(([name, range]) => (range === null ? `${name} dropped` : `${name}@${range}`))
     .join(', ')}\n`
 );

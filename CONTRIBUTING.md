@@ -147,29 +147,34 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 
 ## Compatibility matrix
 
-The published packages promise more than development runs: `engines.node >=24` while it happens on the Node pinned in `.node-version`, and `@nestjs/* ^11 || ^12` as peers of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, crosses `matrix.node` with `matrix.nest` and runs the build and the suite on each pair (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed, down to the oldest stack a consumer can run. The pair development uses is excluded — the main `ci` job already covers it as shipped. Supporting another major means adding one entry to its axis.
+The published packages promise more than development runs: Node 24 in `engines` while it happens on the Node pinned in `.node-version`, and Nest 11 as a peer of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, runs the build and the suite on other pairs (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed. The pair development uses is missing — the main `ci` job already covers it as shipped.
 
-Each leg keeps its own turbo cache, keyed on its Node and Nest majors. turbo hashes the exact Node release and the lockfile, so a leg replays only results produced on the same stack.
+- **One leg runs the lowest versions** the server package declares, exact: its `engines.node` and the start of its Nest 11 peer ranges. Raising one of them, or using an API that needs it, means moving that leg in the same change.
+- **The others run what a new application gets**: the newest release of their Node major, with the newest Nest 11 or the Nest 12 of `nub.lock`. Supporting another major means adding a leg.
+
+The start of the Nest 12 ranges has no leg: 12.0.2 is the first release that passed the suite, on Express, when the range was set.
+
+Each leg keeps its own turbo cache, keyed on its Node and Nest versions. turbo hashes the exact Node release and the lockfile, so a leg replays only results produced on the same stack.
 
 ### Nest
 
-Nest 12 is what `nub.lock` ships, so its legs install against the frozen lockfile. The other majors install the versions committed in `.github/nest-matrix/<major>.json` with `--fix-lockfile`: nub keeps every version the lockfile pins and re-resolves only Nest and what it brings, so a leg differs from the shipped tree in Nest alone.
+Nest 12 is what `nub.lock` ships, so its leg installs against the frozen lockfile. The other majors install the versions committed in `.github/nest-matrix/<version>.json` with `--fix-lockfile`: nub keeps every version the lockfile pins and re-resolves only Nest and what it brings, so a leg differs from the shipped tree in Nest alone.
 
-The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major also means adding its JSON file. A devDependency a leg cannot install maps to `null` there, and the leg drops it: `@nestjs/platform-node` exists from Nest 12 on, so the 11 legs go without it.
+The map is a file rather than the matrix value interpolated into each package name because **`@nestjs/mapped-types` does not follow the Nest major**: its Nest 11 line is `2.x`. Supporting a new major also means adding its JSON file. A devDependency a leg cannot install maps to `null` there, and the leg drops it: `@nestjs/platform-node` exists from Nest 12.3 on, so the 11 legs go without it.
 
 The HTTP specs run once per supported adapter, `HTTP_ADAPTERS` in `src/test-support/http-adapters.ts`. `adapterUnavailable()` skips the `@nestjs/platform-node` runs where it is not installed, and `createHttpApplication()` loads that adapter only when asked, so the specs still load without it.
 
 Tests of a capability only a newer Nest offers are gated with `nestOlderThan(major)` from `src/test-support/nest-version.ts` (`describe.skipIf` / `it.skipIf`), which also makes that surface explicit. The gate is version-based on purpose: a capability probe would quietly skip on a supported version where the capability broke.
 
-To reproduce a Nest leg locally, `node scripts/use-nest-version.mjs 11 && nub install --fix-lockfile`. That edits `package.json` and rewrites `nub.lock`, so restore both with `git checkout` and reinstall when done — in CI the edit lives and dies in the runner.
+To reproduce a Nest leg locally, `node scripts/use-nest-version.mjs 11 && nub install --fix-lockfile`. That edits `package.json` and rewrites `nub.lock`, so when done restore both with `git checkout` and run `nub ci`, which reinstalls from scratch: after a plain `nub install`, specs with nothing wrong can fail. In CI the edit lives and dies in the runner.
 
 ### Node
 
-nub runs the project's pin whatever Node is on `PATH`, so each leg passes its major to `nubjs/setup-nub` as `node-version`. The action provisions that Node and exports its path as `NODE_EXECUTABLE`, which nub puts ahead of `.node-version` for the rest of the job.
+nub runs the project's pin whatever Node is on `PATH`, so each leg passes its version to `nubjs/setup-nub` as `node-version`. The action provisions that Node and exports its path as `NODE_EXECUTABLE`, which nub puts ahead of `.node-version` for the rest of the job.
 
 turbo hides from its tasks the variables `turbo.json` does not declare, so `NODE_EXECUTABLE` is listed in its `globalEnv`. **Without that entry the tasks run on the pinned Node and the leg still passes**, without having tested its own. turbo also hashes the variable, and the path carries the exact release, so a leg never replays what another Node produced.
 
-The root `engines.node` is the range the packages declare, not the development Node, which the pin already carries. `engine-strict` checks it on every install, the legs' included: a dependency that needs a newer Node than the leg's fails the install there.
+The root `engines.node` is the widest range the packages declare, not the development Node, which the pin already carries. `engine-strict` checks it on every install, the legs' included: a dependency that needs a newer Node than the leg's fails the install there.
 
 To reproduce a Node leg locally, `nub node pin 24`, then `nub run build` and `nub run test`. That edits `.node-version`, which turbo hashes too, so restore it with `git checkout` when done.
 
@@ -210,4 +215,4 @@ Add cursor pagination helpers.
 - `lerna.json` exists only so that Changesets finds the workspace packages; nothing else reads it. Its globs mirror `workspaces.packages` in the root `package.json`.
 - Publishing goes through `nub run release:publish` (`nub publish -r`, then `changeset git-tag`), never `changeset publish`: that one packs with npm, which ships the `workspace:` and `catalog:` specifiers unresolved.
 
-The **Node support range of published packages** is `>=24`: each package declares it in its own `engines`, and the Node 24 legs of the `compat` CI job run the suite on it (see "Compatibility matrix"). Node 26 is only what we develop on, and the static checks still follow it: the shared tsconfigs (`target`/`lib`, currently `ESNext`), `@types/node` (currently `26`) and oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node. Until then, a Node-26-only API in `packages/*` only surfaces when the suite exercises it on those legs.
+The **Node support range of published packages** is `>=24`, and `>=24.11.0` for `@elegantech/json-api-nestjs-typeorm`, because TypeORM requires it: each package declares it in its own `engines`, and the Node 24 legs of the `compat` CI job run the suite on it (see "Compatibility matrix"). Node 26 is only what we develop on, and the static checks still follow it: the shared tsconfigs (`target`/`lib`, currently `ESNext`), `@types/node` (currently `26`) and oxlint's `settings.node.version` (currently `>=26`) must be revisited to match the lowest supported Node. Until then, a Node-26-only API in `packages/*` only surfaces when the suite exercises it on those legs.
