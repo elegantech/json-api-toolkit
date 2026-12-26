@@ -1,0 +1,8 @@
+{
+  "extends": "@shared/tsconfigs/base.json",
+  "compilerOptions": {
+    // The theme runs in the browser.
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
+  },
+  "include": [".vitepress/**/*.ts"]
+}

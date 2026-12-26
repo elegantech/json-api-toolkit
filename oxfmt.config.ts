@@ -20,6 +20,15 @@ export default defineConfig({
   trailingComma: 'es5',
   // Markdown: no hard wrap — one line per paragraph/bullet, rely on the editor's soft-wrap.
   proseWrap: 'never',
+  overrides: [
+    {
+      // The examples of the documentation site and of the READMEs are laid out by hand, to the width a reader sees:
+      // an import on several lines, an object one member per line. A formatter would join them again whenever they
+      // fit its own width. Mirrored in prettier.config.ts, which formats the same files.
+      files: ['apps/docs/src/**/*.md', 'README.md', 'packages/*/README.md'],
+      options: { embeddedLanguageFormatting: 'off' },
+    },
+  ],
   sortImports: {
     groups: [
       'type-import',

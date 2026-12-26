@@ -1,0 +1,67 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/docs/**
+      - nub.lock
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# One deployment at a time, and never cancelled: the one in progress finishes, and only the newest
+# of those waiting runs after it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+
+    steps:
+      # The whole history: each page takes its "last updated" date from the commits that changed it.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup nub
+        uses: nubjs/setup-nub@v0
+        with:
+          cache: true
+
+      - name: Install deps
+        run: nub install --frozen-lockfile
+
+      # Fails when the repository does not publish Pages from GitHub Actions (Settings → Pages).
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Build
+        run: nubx turbo run build --filter=docs
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/docs/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write # the deployment
+      id-token: write # proves the deployment comes from this workflow
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

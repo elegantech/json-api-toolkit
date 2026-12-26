@@ -10,11 +10,12 @@ Each piece of content has a single home:
 
 1. **[`CONTRIBUTING.md`](./CONTRIBUTING.md)** — source of truth for people and agents: setup, commands, lint and format, TypeScript, dependencies, commits, the compatibility matrix. Whatever also helps a person goes here.
 2. **`AGENTS.md`** (this file) — the agent's working rules, the repo map and the design-doc index.
-3. **`packages/<name>/README.md`** — source of truth for each package, written for whoever consumes it: what it does, its public API, its configuration.
-4. **`packages/<name>/ARCHITECTURE.md`** — the decisions already in a package's code and the mechanics the code does not show, for whoever changes it. Born in the same commit as the code it documents.
-5. **`docs/<topic>.md`** — design notes for what is not built yet or spans several packages: the shape to aim for and why. When the design lands, its decisions move to the package's `ARCHITECTURE.md`.
+3. **`apps/docs/src/<package>/`** — the documentation site, source of truth for whoever consumes a package: its public API, its configuration, what each request answers. A change to what a package does updates its pages in the same commit, written as [Writing the documentation](apps/docs/src/contributing/writing-docs.md) says.
+4. **`packages/<name>/README.md`** — the landing page of a package on npm and GitHub: what it does, how to install it, a quick start and links to the site. It repeats nothing the site explains.
+5. **`packages/<name>/ARCHITECTURE.md`** — the decisions already in a package's code and the mechanics the code does not show, for whoever changes it. Born in the same commit as the code it documents.
+6. **`docs/<topic>.md`** — design notes for what is not built yet or spans several packages: the shape to aim for and why. When the design lands, its decisions move to the package's `ARCHITECTURE.md`. Not the site: `docs/` is for whoever changes the toolkit.
 
-CONTRIBUTING and the READMEs stay condensed but complete: the rule, a one-line why, and a link to the official docs when needed. Do not copy explanations of how third-party tools behave: they crowd out the rules and age as the tools change.
+CONTRIBUTING stays condensed but complete: the rule, a one-line why, and a link to the official docs when needed. Do not copy explanations of how third-party tools behave: they crowd out the rules and age as the tools change.
 
 ## Rules on every task
 
@@ -82,10 +83,11 @@ packages/
 ├── json-api-nestjs-typeorm/  # @elegantech/json-api-nestjs-typeorm: the server, for NestJS 11/12 + TypeORM
 ├── json-api-testing/         # @elegantech/json-api-testing: spec validators, matchers, a typed query builder and a supertest agent
 └── @shared/tsconfigs/        # private shared TypeScript configs
-apps/        # empty: reserved for dev servers, demos and playgrounds
+apps/
+└── docs/                     # the documentation site (VitePress), published to GitHub Pages; private, not released
 docs/        # design notes (see the index below)
 scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), oxlint-plugin.mjs (the lint rules of this repo)
-.github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing) and the Nest version map of each leg
+.github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing), the Docs workflow (builds and publishes the site) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```
 
@@ -97,4 +99,5 @@ scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the package
 Before changing a topic, read its doc: it holds the decisions already made and the mechanics the code does not show.
 
 - **Server architecture** — [`packages/json-api-nestjs-typeorm/ARCHITECTURE.md`](packages/json-api-nestjs-typeorm/ARCHITECTURE.md): layers kept apart for a future TypeORM split, ORM-managed columns, the three documents, the field access model, the error-reporter seam.
+- **Documentation site** — [`apps/docs/src/contributing/writing-docs.md`](apps/docs/src/contributing/writing-docs.md): where each piece of documentation goes and the conventions of a page (imports and highlights of an example, install commands, containers, what a README leaves out).
 - **Resource declaration** — [`docs/resource-declaration.md`](docs/resource-declaration.md): members derived from the entity vs declared one by one, requiredness per document, typed option keys, schema identity.

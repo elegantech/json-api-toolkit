@@ -6,8 +6,8 @@
 set -e
 
 # Any app name registered by this repo; used only to probe the running proxy's
-# current port/TLD. Update when the first real app lands.
-PROBE_APP="json-api"
+# current port/TLD.
+PROBE_APP="docs.json-api"
 
 # Full bypass (PORTLESS=0): skip the proxy; apps fall back to their default ports.
 if [ "${PORTLESS:-}" = "0" ]; then

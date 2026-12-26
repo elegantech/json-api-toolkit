@@ -1,0 +1,17 @@
+{
+  "name": "docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vitepress build",
+    "dev": "portless docs.json-api vitepress dev",
+    "lint:types": "tsc --noEmit",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@shared/tsconfigs": "workspace:*",
+    "typescript": "catalog:",
+    "vitepress": "2.0.0-alpha.21",
+    "vitepress-plugin-group-icons": "^1.8.2"
+  }
+}
