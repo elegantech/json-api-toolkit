@@ -43,7 +43,7 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 
 ### Code
 
-- **Never silence a linter to make an error go away.** Do not disable, downgrade or `// eslint-disable` a rule (TypeScript, ESLint, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, stop and ask first: explain the conflict and the options.
+- **Never silence a linter to make an error go away.** Do not disable, downgrade or `// oxlint-disable` a rule (TypeScript, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, stop and ask first: explain the conflict and the options.
 - Before fixing a lint finding by hand, try `nub run fix:all`.
 - **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly. The pre-commit hook runs `oxlint --fix`, whose autofixes can change types: run `nub run build` again after committing.
@@ -70,7 +70,7 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 
 ### Formatter split (the non-obvious part)
 
-The pipeline order is oxlint → ESLint → oxfmt → Prettier, and each formatter's scope is encoded in its config (no CLI flags or script globs): oxfmt owns everything it supports (including Markdown structure and its js/json code fences); Prettier formats the rest — shell scripts, ignore files, the sh/bash fences inside Markdown — with oxfmt's exclusive territory gated by a `requirePragma` override in `prettier.config.ts` (the repo's pragma standard is `/** @prettier */`, and none exist today on purpose).
+The pipeline order is oxlint → oxfmt → Prettier, and each formatter's scope is encoded in its config (no CLI flags or script globs): oxfmt owns everything it supports (including Markdown structure and its js/json code fences); Prettier formats the rest — shell scripts, ignore files, the sh/bash fences inside Markdown — with oxfmt's exclusive territory gated by a `requirePragma` override in `prettier.config.ts` (the repo's pragma standard is `/** @prettier */`, and none exist today on purpose).
 
 Known gotcha: editor/stdin formatting silently skips `oxfmt.config.ts` (oxfmt won't format its own config that way) — format it via CLI: `nubx oxfmt oxfmt.config.ts`.
 
@@ -84,7 +84,7 @@ packages/
 └── @shared/tsconfigs/        # private shared TypeScript configs
 apps/        # empty: reserved for dev servers, demos and playgrounds
 docs/        # design notes (see the index below)
-scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections)
+scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), oxlint-plugin.mjs (the lint rules of this repo)
 .github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```

@@ -17,11 +17,6 @@
       "qs": "^6.17.2",
       "@types/qs": "^6.15.1",
       "vite": "^8.4.6"
-    },
-    "catalogs": {
-      "ts6": {
-        "typescript": "^6.0.3"
-      }
     }
   },
   "type": "module",
@@ -31,11 +26,11 @@
     "dev:lan": "PORTLESS_LAN=1 nub run dev",
     "pre-portless": "sh scripts/pre-portless.sh",
     "fix:all": "nub run fix:code && nub run fix:format",
-    "fix:code": "oxlint --fix && eslint --fix . --cache --cache-location .cache/eslint/ --cache-strategy content",
+    "fix:code": "oxlint --fix",
     "fix:format": "oxfmt && prettier --write . --cache --cache-location=.cache/prettier --cache-strategy=content",
     "preinstall": "node -e \"if(process.env.npm_execpath&&!/pnpm|nub/.test(process.env.npm_execpath))throw new Error('Use nub in this repo')\"",
     "lint": "nub run lint:code && nub run lint:types && nub run lint:format",
-    "lint:code": "oxlint && eslint . --cache --cache-location .cache/eslint/ --cache-strategy content",
+    "lint:code": "oxlint",
     "lint:format": "oxfmt --check && prettier --check . --cache --cache-location=.cache/prettier --cache-strategy=content",
     "lint:types": "turbo run lint:types",
     "prepare": "is-ci || husky",
@@ -49,15 +44,10 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@commitlint/types": "^21.3.0",
-    "@eslint/compat": "^2.1.1",
     "@prettier/plugin-xml": "^3.4.2",
     "@stylistic/eslint-plugin": "^6.1.1",
     "@types/node": "catalog:",
     "cosmiconfig-typescript-loader": "^6.3.0",
-    "eslint": "^10.17.0",
-    "eslint-plugin-file-extension-in-import-ts": "^2.1.1",
-    "eslint-plugin-import-esm": "^3.0.1",
-    "eslint-plugin-unused-imports": "^4.4.1",
     "husky": "^9.1.7",
     "is-ci": "^4.1.0",
     "lint-staged": "^17.7.1",
@@ -69,8 +59,7 @@
     "prettier-plugin-ini": "^1.3.0",
     "prettier-plugin-sh": "^0.20.2",
     "turbo": "^2.11.17",
-    "typescript": "catalog:ts6",
-    "typescript-eslint": "^8.77.0"
+    "typescript": "catalog:"
   },
   "devEngines": {
     "packageManager": {

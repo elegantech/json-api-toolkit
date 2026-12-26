@@ -23,7 +23,7 @@ expect.extend(toolkitMatchers);
 export { jsonApiMatchers, toolkitMatchers };
 
 declare module 'vitest' {
-  // eslint-disable-next-line @typescript-eslint/naming-convention, unused-imports/no-unused-vars -- an augmentation must repeat Vitest's type parameters verbatim (TS2428)
+  // oxlint-disable-next-line toolkit/type-parameter-prefix -- an augmentation must repeat Vitest's type parameters verbatim (TS2428)
   interface Matchers<R, T> {
     /**
      * Passes when the received value is a valid top-level JSON:API document.

@@ -9,12 +9,12 @@ const ADAPTER_AGNOSTIC_MESSAGE =
   'The server package runs on Express and @nestjs/platform-node alike; describe what it reads with node:http types ' +
   'or a structural type instead.';
 
-// oxlint runs its built-in rules + type-aware (tsgolint). The four rules with no
-// built-in equivalent (file-extension-in-import-ts, import-esm, @stylistic,
-// unused-imports) live in eslint.config.mjs instead — see CONTRIBUTING.md. ESLint
-// goes away once oxlint covers them natively.
+// oxlint is the only linter: built-in rules, type-aware ones (tsgolint) and, for what
+// neither covers, JS plugins. Those are in alpha and not subject to semver, so an oxlint
+// update can break them: keep them to rules of style.
 export default defineConfig({
   plugins: ['unicorn', 'typescript', 'import', 'node', 'vitest'],
+  jsPlugins: ['@stylistic/eslint-plugin', './scripts/oxlint-plugin.mjs'],
   categories: {
     correctness: 'off',
   },
@@ -92,9 +92,18 @@ export default defineConfig({
     'no-unsafe-optional-chaining': 'error',
     'no-unused-labels': 'error',
     'no-unused-private-class-members': 'error',
-    // unused detection is handled by ESLint (unused-imports) to keep one source
-    // of truth and get the import-removing autofix.
-    'no-unused-vars': 'off',
+    'no-unused-vars': [
+      'warn',
+      {
+        argsIgnorePattern: '^_',
+        caughtErrorsIgnorePattern: '^_',
+        destructuredArrayIgnorePattern: '^_',
+        varsIgnorePattern: '^_',
+        ignoreRestSiblings: true,
+        // `--fix` removes an unused import and leaves a variable, which may be a mistake to look at.
+        fix: { imports: 'safe-fix', variables: 'off' },
+      },
+    ],
     'no-useless-backreference': 'error',
     'no-useless-catch': 'error',
     'no-useless-escape': 'error',
@@ -231,6 +240,7 @@ export default defineConfig({
     'import/no-named-as-default-member': 'warn',
     'import/no-duplicates': 'warn',
     'no-console': 'warn',
+    'import/extensions': ['error', 'always', { ignorePackages: true, checkTypeImports: true }],
     'import/no-absolute-path': 'error',
     'import/no-self-import': 'error',
     'import/newline-after-import': [
@@ -271,6 +281,13 @@ export default defineConfig({
     ],
     'typescript/consistent-type-exports': 'warn',
     'typescript/prefer-nullish-coalescing': 'warn',
+    '@stylistic/padding-line-between-statements': [
+      'warn',
+      { blankLine: 'always', prev: '*', next: '*' },
+      { blankLine: 'any', prev: 'import', next: 'import' },
+    ],
+    '@stylistic/spaced-comment': ['warn', 'always', { markers: ['/'] }],
+    'toolkit/type-parameter-prefix': 'error',
   },
   overrides: [
     {

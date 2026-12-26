@@ -35,15 +35,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-turbo-
 
-      # ESLint + Prettier caches (.cache/eslint, .cache/prettier). Keyed on the lockfile so
-      # plugin/dependency bumps invalidate them (Prettier's cache ignores plugin versions on its own).
-      - name: Cache lint caches
+      # Keyed on the lockfile so plugin bumps invalidate it: Prettier's cache ignores their versions.
+      - name: Cache Prettier
         uses: actions/cache@v6
         with:
-          path: .cache
-          key: ${{ runner.os }}-lint-${{ hashFiles('nub.lock', 'eslint.config.mjs', 'prettier.config.ts', 'oxlint.config.ts') }}
+          path: .cache/prettier
+          key: ${{ runner.os }}-prettier-${{ hashFiles('nub.lock', 'prettier.config.ts') }}
           restore-keys: |
-            ${{ runner.os }}-lint-
+            ${{ runner.os }}-prettier-
 
       - name: Lint code
         run: nub run lint:code
