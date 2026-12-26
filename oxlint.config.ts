@@ -416,5 +416,15 @@ export default defineConfig({
         'no-restricted-imports': 'off',
       },
     },
+    {
+      // The examples are what a consumer writes: a class injected by its type alone, compiled with
+      // `emitDecoratorMetadata`. The autofix of this rule turns that import into `import type`, which erases the
+      // class Nest needs at run time (https://github.com/oxc-project/oxc/issues/13609). To turn back on when oxlint
+      // ships the fix.
+      files: ['examples/**'],
+      rules: {
+        'typescript/consistent-type-imports': 'off',
+      },
+    },
   ],
 });

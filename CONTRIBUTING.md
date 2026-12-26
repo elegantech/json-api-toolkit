@@ -24,6 +24,7 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 | ---------------------------- | ---------------------------------------------------------------------- |
 | `apps/*`                     | Runnable applications (dev servers, demos, playgrounds)                |
 | `apps/docs`                  | The documentation site (see [Documentation site](#documentation-site)) |
+| `examples/*`                 | Complete applications that consume the packages, embedded by the site  |
 | `packages/*`                 | Libraries (eventually published under the `@elegantech` scope)         |
 | `packages/@shared/*`         | Private internal packages — never published                            |
 | `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                             |
@@ -142,7 +143,7 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 
 The body is optional and concise: it gives the why and what the diff does not show, without listing the changes. The detail goes in the docs and in the pull request description.
 
-Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`) and `readme` (the `README.md` of the repository), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`), `examples` (`examples/`) and `readme` (the `README.md` of the repository), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
 **`docs` documents a package, and `chore` is what changes no package and nothing a package says.** That decides the type of every change to the documentation:
 

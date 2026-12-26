@@ -28,6 +28,12 @@ export default defineConfig({
       files: ['apps/docs/src/**/*.md', 'README.md', 'packages/*/README.md'],
       options: { embeddedLanguageFormatting: 'off' },
     },
+    {
+      // The examples of `examples/`, which the documentation site embeds. They wrap at the width its column shows,
+      // so that the formatter lays them out as the hand-written ones are.
+      files: ['examples/**'],
+      options: { printWidth: 72 },
+    },
   ],
   sortImports: {
     groups: [

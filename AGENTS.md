@@ -45,6 +45,7 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 ### Code
 
 - **Never silence a linter to make an error go away.** Do not disable, downgrade or `// oxlint-disable` a rule (TypeScript, oxlint/oxc) as a shortcut — find and fix the root cause. If a rule genuinely seems wrong or two tools truly conflict, stop and ask first: explain the conflict and the options.
+- **A false positive is the exception, and it is silenced where it happens**: a disable comment on that line, with the reason and a link to where the defect of the tool is tracked. Prefer the comment to the configuration, which nobody revisits when the tool is fixed.
 - Before fixing a lint finding by hand, try `nub run fix:all`.
 - **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly. The pre-commit hook runs `oxlint --fix`, whose autofixes can change types: run `nub run build` again after committing.
@@ -85,12 +86,14 @@ packages/
 └── @shared/tsconfigs/        # private shared TypeScript configs
 apps/
 └── docs/                     # the documentation site (VitePress), published to GitHub Pages; private, not released
+examples/    # complete applications that consume the packages; the site embeds their files
 docs/        # design notes (see the index below)
 scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), oxlint-plugin.mjs (the lint rules of this repo)
 .github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing), the Docs workflow (builds and publishes the site) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```
 
+- **`examples/<name>/`** are complete applications that use the packages as a consumer does, each one a private workspace. The documentation site embeds their files, so they are compiled and linted like any other code.
 - **The packages are what ships.** They support Node `>=24` (`>=24.11.0` the server) and, for the server, `@nestjs/*` 11 and 12; development runs Node 26 and Nest 12, and CI checks the rest ([CONTRIBUTING → Compatibility matrix](./CONTRIBUTING.md#compatibility-matrix)).
 - **No inheritance contract.** Consumers never have to extend a toolkit class: any `@Entity()` decorated with `@JsonApiResource` works, and the CRUD bases are optional ([ARCHITECTURE → No consumer inheritance contract](packages/json-api-nestjs-typeorm/ARCHITECTURE.md#no-consumer-inheritance-contract)).
 

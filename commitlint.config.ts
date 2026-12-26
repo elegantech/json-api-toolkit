@@ -20,6 +20,7 @@ const SCOPED_PATHS: Readonly<Record<string, readonly string[]>> = {
   tsconfigs: ['packages/@shared/tsconfigs/'],
   docs: ['apps/docs/'],
   readme: ['README.md'],
+  examples: ['examples/'],
   // New package → add here as: <short-name>: ['packages/<dir>/'],
   // New app → add here as: <name>: ['apps/<name>/'],
 };
