@@ -1,0 +1,27 @@
+{
+  "name": "@examples/platform-express",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@elegantech/json-api-core": "workspace:^",
+    "@elegantech/json-api-nestjs-typeorm": "workspace:^",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/mapped-types": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
+    "@nestjs/typeorm": "^12.0.4",
+    "class-transformer": "catalog:",
+    "class-validator": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "typeorm": "catalog:"
+  },
+  "devDependencies": {
+    "@shared/tsconfigs": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

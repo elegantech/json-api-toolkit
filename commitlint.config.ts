@@ -10,11 +10,17 @@ import { execFileSync } from 'node:child_process';
 // Scope → required path(s). Checked against the files staged for the commit: when every
 // staged file falls under one of a scope's paths, the commit must use that scope. A scope
 // may list more than one path (e.g. if a package later moves or gains a second location).
+//
+// The first scope that claims a file wins, so the order matters: the pages a package has in the documentation site
+// are that package's, and only what is left of the site takes `docs`.
 const SCOPED_PATHS: Readonly<Record<string, readonly string[]>> = {
-  core: ['packages/json-api-core/'],
-  'nestjs-typeorm': ['packages/json-api-nestjs-typeorm/'],
-  testing: ['packages/json-api-testing/'],
+  core: ['packages/json-api-core/', 'apps/docs/src/core/'],
+  'nestjs-typeorm': ['packages/json-api-nestjs-typeorm/', 'apps/docs/src/nestjs/'],
+  testing: ['packages/json-api-testing/', 'apps/docs/src/testing/'],
   tsconfigs: ['packages/@shared/tsconfigs/'],
+  docs: ['apps/docs/'],
+  readme: ['README.md'],
+  examples: ['examples/'],
   // New package → add here as: <short-name>: ['packages/<dir>/'],
   // New app → add here as: <name>: ['apps/<name>/'],
 };
@@ -36,6 +42,13 @@ const TOOL_SCOPE_TYPES: Readonly<Record<string, readonly string[]>> = {
   portless: ['chore'],
   prettier: ['chore', 'style'],
   turbo: ['build'],
+};
+
+// Scopes the type `docs` is not for. That type documents a package, under the scope of the package; the site as a
+// structure and the README of the repository change nothing a package says, so they are a `chore`.
+const SCOPE_FORBIDDEN_TYPES: Readonly<Record<string, readonly string[]>> = {
+  docs: ['docs'],
+  readme: ['docs'],
 };
 
 const getStagedFiles = (): string[] => {
@@ -89,8 +102,15 @@ const scopeMatchesPath: SyncRule = ({ scope }) => {
 };
 
 // Restricts each tool scope to its allowed commit types, so e.g. `chore(oxlint): …` and
-// `build(turbo): …` pass but `feat(oxlint): …` and `chore(turbo): …` do not.
+// `build(turbo): …` pass but `feat(oxlint): …` and `chore(turbo): …` do not. It also refuses
+// the types a scope rules out: `docs(docs): …` and `docs(readme): …`.
 const scopeAllowedForType: SyncRule = ({ scope, type }) => {
+  const forbiddenTypes = scope ? SCOPE_FORBIDDEN_TYPES[scope] : undefined;
+
+  if (scope && type && forbiddenTypes?.includes(type)) {
+    return [false, `scope "${scope}" is not used with the type "${type}": use "chore(${scope})"`];
+  }
+
   const allowedTypes = scope ? TOOL_SCOPE_TYPES[scope] : undefined;
 
   if (!allowedTypes) {

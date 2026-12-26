@@ -25,6 +25,12 @@
       "dependsOn": ["^build", "build"],
       "outputs": ["coverage/**"]
     },
+    // The site embeds files of `examples/`, which are outside its own directory.
+    "docs#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/examples/**"],
+      "outputs": ["dist/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,

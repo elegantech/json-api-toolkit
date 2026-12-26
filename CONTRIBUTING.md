@@ -20,12 +20,14 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 
 ## Repository layout
 
-| Path                         | Purpose                                                        |
-| ---------------------------- | -------------------------------------------------------------- |
-| `apps/*`                     | Runnable applications (dev servers, demos, playgrounds)        |
-| `packages/*`                 | Libraries (eventually published under the `@elegantech` scope) |
-| `packages/@shared/*`         | Private internal packages — never published                    |
-| `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                     |
+| Path                         | Purpose                                                                |
+| ---------------------------- | ---------------------------------------------------------------------- |
+| `apps/*`                     | Runnable applications (dev servers, demos, playgrounds)                |
+| `apps/docs`                  | The documentation site (see [Documentation site](#documentation-site)) |
+| `examples/*`                 | Complete applications that consume the packages, embedded by the site  |
+| `packages/*`                 | Libraries (eventually published under the `@elegantech` scope)         |
+| `packages/@shared/*`         | Private internal packages — never published                            |
+| `packages/@shared/tsconfigs` | Shared TypeScript configs (see its README)                             |
 
 ## Local files
 
@@ -100,19 +102,29 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 
 ## Dev servers (portless)
 
-Apps wire portless through their own `package.json`:
+An app hands portless its name and its dev command in the `dev` script, which is what turbo runs:
 
 ```jsonc
 {
   "scripts": {
-    "dev": "portless", // what turbo runs
-    "dev:app": "<real dev command>",
+    "dev": "portless <app>.json-api <real dev command>",
   },
-  "portless": { "name": "<app>.json-api", "script": "dev:app" },
 }
 ```
 
+Give it the command itself, not the name of another script (the `"portless": { "script": … }` config): portless runs a script through the package manager it detects, and it knows neither nub nor `nub.lock`. It then takes whatever lockfile it finds above the repo, or npm, and the server does not start.
+
 `nub run dev` (root) first runs `scripts/pre-portless.sh`, which starts the proxy on port `1355` (no sudo) — or in LAN mode with `PORTLESS_LAN=1`. The proxy is shared by every project on the machine, so the script restarts one that an older Portless started: it can miss the routes of newer clients. Bypass everything with `PORTLESS=0 nub run dev`.
+
+## Documentation site
+
+`apps/docs` documents the packages for whoever consumes them. It is built with [VitePress](https://vitepress.dev), and the `Docs` workflow publishes it to GitHub Pages on every push to `main` that changes it.
+
+- **`nub run dev` serves it** at `https://docs.json-api.localhost:1355`, and `nub run build` builds it with the packages. A link to a page that does not exist fails the build.
+- **Where each piece of documentation goes and how a page is written** is in [Writing the documentation](https://elegantech.github.io/json-api-toolkit/contributing/writing-docs), a page of the site itself, so that each convention is shown as it renders ([source](./apps/docs/src/contributing/writing-docs.md)). It covers what goes in an example (one file, its imports, its layout, its highlights), install commands, containers and what a README leaves out.
+- **The examples of the site are laid out by hand**, on several lines and within 72 characters. The formatters leave its code blocks alone, an override in `oxfmt.config.ts` that `prettier.config.ts` mirrors, because their width would join those lines again.
+- **VitePress is pinned to an exact 2.0 alpha.** Alphas do not follow semver, so each update is a change of its own.
+- **No changeset**: the site is not released with the packages.
 
 ## Commits
 
@@ -131,7 +143,15 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 
 The body is optional and concise: it gives the why and what the diff does not show, without listing the changes. The detail goes in the docs and in the pull request description.
 
-Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`), `examples` (`examples/`) and `readme` (the `README.md` of the repository), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+
+**`docs` documents a package, and `chore` is what changes no package and nothing a package says.** That decides the type of every change to the documentation:
+
+- **`docs(<package>)` documents something of that package**: its pages of the site, its README, its JSDoc. The pages a package has in `apps/docs` count as the package's, so a commit that only touches them takes its scope: `docs(core): explain the or groups`.
+- **`chore(docs)` changes the site as a structure**: adding it, its navigation, its theme, a round of broken links. So does a page that belongs to no package.
+- **`chore(readme)` changes the README of the repository**, which is no package's.
+- **`docs(docs)` and `docs(readme)` do not exist**: commitlint refuses the type `docs` under those two scopes.
+- **A defect in what a package ships is a `fix`**, also when it is in its documentation: `fix(core): invalid link in the README`.
 
 Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `changesets`/`husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
 
@@ -139,6 +159,7 @@ Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE
 feat(core): support sparse fieldset types
 fix(nestjs-typeorm): crash on null relationships in included resources
 docs(testing): document pagination matchers
+chore(docs): fix invalid links
 chore: initialize monorepo tooling
 ```
 

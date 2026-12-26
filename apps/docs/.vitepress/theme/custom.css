@@ -1,0 +1,9 @@
+/*
+ * A wider text column on large screens: 49rem is what the layout leaves between the sidebar and the outline at its
+ * full width.
+ */
+@media (min-width: 90rem) {
+  .VPDoc.has-aside .container .content .content-container {
+    max-width: 49rem;
+  }
+}

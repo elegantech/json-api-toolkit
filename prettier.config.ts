@@ -92,6 +92,15 @@ export default {
     },
 
     {
+      // The examples of the documentation site and of the READMEs are laid out by hand: see the same override in
+      // oxfmt.config.ts.
+      files: ['apps/docs/src/**/*.md', 'README.md', 'packages/*/README.md'],
+      options: {
+        embeddedLanguageFormatting: 'off',
+      },
+    },
+
+    {
       files: ['.npmrc'],
       options: {
         parser: 'ini',

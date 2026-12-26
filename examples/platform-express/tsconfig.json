@@ -1,0 +1,7 @@
+{
+  "extends": "@shared/tsconfigs/nest-library.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src"]
+}
