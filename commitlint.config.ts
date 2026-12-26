@@ -29,7 +29,6 @@ const EXTRA_SCOPES: readonly string[] = ['agents', 'deps', 'workspace'];
 const TOOL_SCOPE_TYPES: Readonly<Record<string, readonly string[]>> = {
   changesets: ['chore'],
   commitlint: ['chore', 'style'],
-  eslint: ['chore', 'style'],
   husky: ['chore'],
   'lint-staged': ['chore', 'style'],
   oxfmt: ['chore', 'style'],

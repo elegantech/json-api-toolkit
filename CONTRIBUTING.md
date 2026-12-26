@@ -43,18 +43,18 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 | `nub run dev:lan`     | Same, exposing `*.local` URLs over mDNS to your LAN |
 | `nub run build`       | `turbo run build`                                   |
 | `nub run test`        | `turbo run test`, then the specs of `scripts/`      |
-| `nub run lint`        | Code (`oxlint` + `eslint`), types, and format check |
-| `nub run lint:code`   | `oxlint && eslint .`                                |
+| `nub run lint`        | Code, types, and format check                       |
+| `nub run lint:code`   | `oxlint`                                            |
 | `nub run lint:types`  | `turbo run lint:types` (`tsc --noEmit` per package) |
 | `nub run lint:format` | `oxfmt --check && prettier --check .`               |
 | `nub run fix:all`     | Autofix code issues, then format                    |
 
 ## Lint & format pipeline
 
-The pipeline is **oxlint → ESLint → oxfmt**, in that order (lint first, format last):
+The pipeline is **oxlint → oxfmt → Prettier**, in that order (lint first, format last):
 
-- **oxlint** is the primary linter: built-in rules plus type-aware rules via `oxlint-tsgolint`. Configured in `oxlint.config.ts`.
-- **ESLint** (`eslint.config.mjs`) carries ONLY the rules oxlint has no built-in equivalent for (file extensions in imports, ESM extension enforcement, unused-imports autofix, a couple of stylistic paddings). It is intentionally minimal and not type-aware, and goes away once oxlint covers those rules natively.
+- **oxlint** (`oxlint.config.ts`) is the only linter: built-in rules plus type-aware rules via `oxlint-tsgolint`.
+- **JS plugins** run inside oxlint, for the rules of style it has no equivalent for: `@stylistic/eslint-plugin`, and `scripts/oxlint-plugin.mjs` for our own. They are [in alpha](https://oxc.rs/docs/guide/usage/linter/js-plugins.html) and an oxlint update can break them, so prefer a built-in rule and move to it when one appears.
 - **oxfmt** (`oxfmt.config.ts`) formats everything it supports (JS/TS/JSON/CSS/MD/YAML), including import sorting and the js/json code blocks inside Markdown.
 - **Prettier** (`prettier.config.ts`) covers everything it has a parser for (core + plugins such as `prettier-plugin-sh`) that oxfmt doesn't own: oxfmt's extensions are gated in the config, and shared territory is whitelisted back explicitly — currently Markdown, where oxfmt owns the structure and js/json fences while Prettier formats the sh/bash fences that oxfmt leaves verbatim.
 
@@ -69,8 +69,7 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 
 ## TypeScript
 
-- **TypeScript 7** (native compiler) is the workspace default, via the workspace catalog: use `"typescript": "catalog:"` in packages.
-- The **root** uses TypeScript 6 (`catalog:ts6`) only because `typescript-eslint` still needs the classic JS API; this goes away once it supports the TS 7 native API (expected around TS 7.1).
+- **TypeScript 7** (native compiler) everywhere, via the workspace catalog: use `"typescript": "catalog:"`.
 - New packages extend the shared configs from `@shared/tsconfigs` (add it as a `workspace:*` devDependency). Packages that need legacy decorator metadata (NestJS/TypeORM) extend `nest-library.json` instead of `library.json`.
 - Packages use a **two-tsconfig pattern** because test specs live co-located in `src/`: `tsconfig.json` covers the whole program (editor, `lint:types`, oxlint's type-aware rules), while `tsconfig.build.json` emits to `dist` excluding specs:
 
@@ -134,7 +133,7 @@ The body is optional and concise: it gives the why and what the diff does not sh
 
 Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
-Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `eslint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `changesets`/`husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
+Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `changesets`/`husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.
 
 ```
 feat(core): support sparse fieldset types
@@ -143,7 +142,7 @@ docs(testing): document pagination matchers
 chore: initialize monorepo tooling
 ```
 
-The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → eslint → oxfmt/prettier over staged files) and `commit-msg` runs commitlint.
+The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → oxfmt → prettier over staged files) and `commit-msg` runs commitlint.
 
 ## Compatibility matrix
 

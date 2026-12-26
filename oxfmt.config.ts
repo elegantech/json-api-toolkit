@@ -2,8 +2,8 @@ import { defineConfig } from 'oxfmt';
 
 /**
  * Oxfmt is the primary formatter (JS/TS/JSON/CSS/MD/YAML, including js/json code blocks inside Markdown). Prettier
- * covers only what oxfmt can't (see prettier.config.ts). Import sorting recovers the grouping we lost when ESLint's
- * import/order went away (oxlint has no equivalent).
+ * covers only what oxfmt can't (see prettier.config.ts). Import sorting is its job too: oxlint has no equivalent of
+ * `import/order`.
  *
  * NOTE: editor format-on-save does NOT work for THIS file — oxfmt's stdin/editor pathway skips its own config file
  * (direct CLI formatting works: `nub run fix:format`, lint-staged and `oxfmt oxfmt.config.ts` all handle it).
