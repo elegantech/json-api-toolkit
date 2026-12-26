@@ -1,5 +1,15 @@
 # @elegantech/json-api-testing
 
+## 0.5.1
+
+### Documentation
+
+- Shorten the README to a landing page: what the package does, how to install it and a quick start. The guides it held are now in the documentation site, at https://elegantech.github.io/json-api-toolkit/. ([`d989dbf`](https://github.com/elegantech/json-api-toolkit/commit/d989dbff1f19aac2f937fda20cc0fac10deb451a))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.5.1
+
 ## 0.4.0
 
 ### Bug Fixes
