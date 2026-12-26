@@ -51,6 +51,20 @@ The site has one sidebar, the same on every page, because whoever uses one packa
 
 ## Examples
 
+### A long example is a real file
+
+An example of more than a few lines is a file of one of the applications of `examples/`, and the page embeds it:
+
+```md
+<<< ../../../../examples/platform-express/src/main.ts [main.ts]
+```
+
+- **Each application is a private workspace that uses the packages as a consumer does**: it installs them, and imports them by name. So an example is complete, and a reader can copy the whole folder.
+- **It is checked as code**: compiled against the packages, linted and formatted. An import from the wrong entry point, or a signature that changed, fails `nub run lint`.
+- **To show a part of a file**, mark the part with `// #region name` and `// #endregion name` and embed `file.ts#name`.
+- **The formatter lays it out**, at 72 characters. It never breaks an import of one name, so that line can be longer.
+- **A short example stays in the page**, written by hand.
+
 ### One file in each block
 
 A block shows one file, or a part of one. Two files in a block read as one, and a reader cannot tell which import belongs to which.
@@ -234,6 +248,15 @@ A hidden field stays filterable and sortable.
 A table is for a reference a reader looks things up in: options, status codes, entry points. Keep a cell to a phrase, and move a longer explanation under the table.
 
 A cell wraps, and it cuts code in the middle. So a list of long code, such as routes with their decorators, goes in a `text` block with its columns aligned, which never wraps.
+
+## Known issues
+
+A problem a reader can hit and this toolkit cannot fix on its own goes in the "Known issues" page of its package, under where it comes from.
+
+- **What you see**: the symptom, in the words of whoever meets it.
+- **Why**: the cause, with the smallest example that shows it.
+- **What to do**: the way around it, as configuration or code to copy.
+- **A link to where it is tracked**: the issue of the other project, or ours.
 
 ## In a README
 

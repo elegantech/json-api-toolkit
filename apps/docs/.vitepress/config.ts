@@ -23,7 +23,7 @@ export default defineConfig({
   // Icons on the tabs of a code group, taken from the label of each tab.
   markdown: {
     config(md) {
-      md.use(groupIconMdPlugin);
+      md.use(groupIconMdPlugin, { titleBar: { includeSnippet: true } });
     },
   },
   vite: {
@@ -70,6 +70,7 @@ export default defineConfig({
           {
             text: 'Project',
             items: [
+              { text: 'Known issues', link: '/nestjs/known-issues' },
               { text: 'Releases', link: `${REPOSITORY}/releases` },
               { text: 'Conformance roadmap', link: `${REPOSITORY}/milestone/1` },
             ],
@@ -137,6 +138,7 @@ export default defineConfig({
               { text: 'Entry points', link: '/nestjs/entry-points' },
             ],
           },
+          { text: 'Known issues', link: '/nestjs/known-issues' },
         ],
       },
       {
