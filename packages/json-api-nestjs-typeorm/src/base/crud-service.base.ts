@@ -40,6 +40,7 @@ import {
   linkageReferences,
   relationshipsReferences,
 } from './related-resources.js';
+import { linkToManyMembers } from './to-many-members.js';
 
 const reflector = new Reflector();
 
@@ -417,12 +418,12 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     await this.ensureEntityExistsOrThrow(id);
 
-    this.getToManyRelationshipMetadataOrThrow(relationshipName);
+    const { relation } = this.getToManyRelationshipMetadataOrThrow(relationshipName);
 
     const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
 
     await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
-      this.entityManager.createQueryBuilder().relation(this.entityClass, relationshipName).of(id).add(requestedIds)
+      linkToManyMembers(this.entityManager, relation, id, requestedIds)
     );
   }
 
@@ -592,6 +593,8 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     relationshipName: string,
     ids: string[]
   ): Promise<void> {
+    const { relation } = this.getToManyRelationshipMetadataOrThrow(relationshipName);
+
     const existingIds = new Set(await this.readToManyRelationshipIds(manager, id, relationshipName));
 
     const requestedIds = new Set(ids);
@@ -600,15 +603,10 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const toRemove = [...existingIds].filter((value) => !requestedIds.has(value));
 
-    if (toAdd.length === 0 && toRemove.length === 0) {
-      return;
-    }
+    // Removed first: a uuid sent in upper case is in both lists, as the member to add and as the one to remove.
+    await manager.createQueryBuilder().relation(this.entityClass, relationshipName).of(id).remove(toRemove);
 
-    await manager
-      .createQueryBuilder()
-      .relation(this.entityClass, relationshipName)
-      .of(id)
-      .addAndRemove(toAdd, toRemove);
+    await linkToManyMembers(manager, relation, id, toAdd);
   }
 
   private async maybeReload(entity: TEntity, options: IServiceOperationOptions): Promise<TEntity> {
@@ -749,6 +747,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   }
 
   private getToManyRelationshipMetadataOrThrow(relationshipName: string): {
+    relation: RelationMetadata;
     relationTarget: ResourceClass;
     relationTargetMetadata: JsonApiResourceMetadata;
   } {
@@ -776,7 +775,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       throw new BadRequestException(`Relationship "${relationshipName}" target is missing @JsonApiResource metadata.`);
     }
 
-    return { relationTarget: target as ResourceClass, relationTargetMetadata: targetMetadata };
+    return { relation, relationTarget: target as ResourceClass, relationTargetMetadata: targetMetadata };
   }
 
   private ensureRelationshipIdentifiers(identifiers: { id?: string }[]): string[] {
