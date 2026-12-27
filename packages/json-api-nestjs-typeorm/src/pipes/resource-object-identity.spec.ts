@@ -126,8 +126,10 @@ describe('the id of a resource object', () => {
     ).resolves.toEqual({ status: 200, errors: [] });
   });
 
-  it('answers 403 on create, with that error alone', async () => {
-    const outcome = await validate(CreateOperaDto, { data: { type: 'operas', id: '1', attributes: { title: 7 } } });
+  it('answers 403 on create', async () => {
+    const outcome = await validate(CreateOperaDto, {
+      data: { type: 'operas', id: '1', attributes: { title: 'Tosca' } },
+    });
 
     expect(outcome).toEqual({
       status: 403,
@@ -140,6 +142,14 @@ describe('the id of a resource object', () => {
     await expect(validate(CreateOperaDto, { data: { type: 'operas', id: 1 } })).resolves.toMatchObject({
       status: 403,
     });
+  });
+
+  it('answers 400 on create when something else is wrong, with every error', async () => {
+    const outcome = await validate(CreateOperaDto, { data: { type: 'operas', id: '1', attributes: { nothing: 7 } } });
+
+    expect(outcome.status).toBe(400);
+
+    expect(pointers(outcome).toSorted()).toEqual(['/data/attributes/nothing', '/data/id']);
   });
 
   it('answers 409 on create when the type is not the one of the endpoint', async () => {

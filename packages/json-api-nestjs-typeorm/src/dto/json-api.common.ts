@@ -105,6 +105,20 @@ class ClientGeneratedIdConstraint implements ValidatorConstraintInterface {
   }
 }
 
+/**
+ * Any value of a field the resource serves and a write document does not accept.
+ */
+@ValidatorConstraint({ name: JSON_API_ERROR_CODES.READ_ONLY_FIELD, async: false })
+class ReadOnlyFieldConstraint implements ValidatorConstraintInterface {
+  validate(): boolean {
+    return false;
+  }
+
+  defaultMessage({ property }: ValidationArguments): string {
+    return `Clients cannot set ${property} here: leave it out of the document.`;
+  }
+}
+
 @ValidatorConstraint({ name: 'IdXorAttributes', async: false })
 export class IdXorAttributesConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
@@ -211,7 +225,23 @@ export abstract class JsonApiResourceIdentifierDto<TType extends string = string
  */
 const TYPE_CONFLICT: IJsonApiErrorContext = { status: HttpStatus.CONFLICT, title: 'Conflict' };
 
-const CLIENT_ID_FORBIDDEN: IJsonApiErrorContext = { status: HttpStatus.FORBIDDEN, title: 'Forbidden' };
+/**
+ * How a write document reports what the server does not let a client set. The validation pipe answers `403` when a
+ * request gets nothing else wrong.
+ */
+const FORBIDDEN: IJsonApiErrorContext = { status: HttpStatus.FORBIDDEN, title: 'Forbidden' };
+
+/**
+ * Declares members of a write document only to refuse them with `403`, `null` included. Without a declaration the pipe
+ * would answer the `422` of a member that does not exist. The schema leaves them out: no request may carry them.
+ */
+export const refuseReadOnlyFields = (prototype: object, fields: readonly string[]): void => {
+  for (const field of fields) {
+    ValidateIf((_object: unknown, value: unknown) => value !== undefined)(prototype, field);
+
+    Validate(ReadOnlyFieldConstraint, { context: FORBIDDEN })(prototype, field);
+  }
+};
 
 /**
  * Abstract resource object (JSON:API): the primary data of a document. Subclasses produced by
@@ -310,7 +340,7 @@ export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
     // may carry it.
     IsOptional()(prototype, 'id');
 
-    Validate(ClientGeneratedIdConstraint, { context: CLIENT_ID_FORBIDDEN })(prototype, 'id');
+    Validate(ClientGeneratedIdConstraint, { context: FORBIDDEN })(prototype, 'id');
 
     return ResourceObjectDto;
   }

@@ -9,6 +9,7 @@ The create document, the update document and the served resource object are gene
 | is of a `type` the endpoint does not serve | `409` | `MatchesResourceType` | `/data/type` |
 | updates a resource with the `id` of another | `409` | `json-api/RESOURCE_ID_MISMATCH` | `/data/id` |
 | creates a resource and names its `id` | `403` | `json-api/CLIENT_GENERATED_ID` | `/data/id` |
+| sets a field the resource serves and clients cannot write | `403` | `json-api/READ_ONLY_FIELD` | The field. |
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` | The `id` that names it. |
 | sends `null` for an attribute whose column is `NOT NULL` | `422` |  | The attribute. |
 | leaves out a relationship the document requires | `422` |  | `/data/relationships/<name>` |
@@ -18,7 +19,19 @@ The create document, the update document and the served resource object are gene
 
 The pipe validates with `forbidNonWhitelisted`, so an attribute or a relationship outside the generated document is **refused, not stripped** from the body behind a `200`. Nothing of such a request is applied.
 
-The exception is what JSON:API permits and this layer ignores. `meta` and `links` on the document, on the resource object and on each relationship, and a top-level `jsonapi`, are accepted and discarded (`allowJsonApiMembers` declares them for each object). A client can send back a document it just read.
+The exception is what JSON:API permits and this layer ignores. `meta` and `links` on the document, on the resource object and on each relationship, and a top-level `jsonapi`, are accepted and discarded (`allowJsonApiMembers` declares them for each object).
+
+## Fields clients cannot write
+
+A field that responses carry and the document does not accept answers `403`, with the code `json-api/READ_ONLY_FIELD`:
+
+- One TypeORM maintains, such as a `@CreateDateColumn`.
+- One the entity declares [`readOnly`](/nestjs/field-access), on the operations it covers.
+- One the options of `getJsonApiCreateDto` or `getJsonApiUpdateDto` leave out.
+
+One that is also `hidden` answers the `422` of a field that does not exist, so the answer does not reveal it.
+
+A document that was just read carries fields like these, so a client sends back only the ones it changes.
 
 ## `type` and `id`
 
@@ -29,7 +42,7 @@ The exception is what JSON:API permits and this layer ignores. `meta` and `links
 
 ## Ids the client generates
 
-The server assigns ids, and JSON:API answers a client-generated one with `403`. The error comes alone, unless the `type` is also wrong, which answers `409` first.
+The server assigns ids, and JSON:API answers a client-generated one with `403`.
 
 The create document has no `id` in its schema, and `CrudServiceBase.create` refuses one too, for a body that reaches it another way.
 

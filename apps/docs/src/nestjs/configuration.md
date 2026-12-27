@@ -25,7 +25,7 @@ Two of its options are easy to misread.
 
 The `status` member the error objects carry, **not** the status of the response. A validation failure always answers HTTP `422`, so any other value makes the document disagree with its own response.
 
-A resource object of another type answers `409` and an id in a document that creates a resource `403`, and their errors carry that status whatever this is.
+A resource object of another type answers `409` and what clients cannot set `403`, and their errors carry that status whatever this is.
 
 ### `transform`
 

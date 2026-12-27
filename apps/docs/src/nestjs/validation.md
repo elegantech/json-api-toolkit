@@ -5,7 +5,7 @@
 - Status `422`, with one error for each failure.
 - The member at fault in `source.pointer` (bodies) or `source.parameter` (query and path).
 
-The `409` and the `403` of [Writing resources](/nestjs/writing-resources) are the exceptions.
+The `409` and the `403` of [Writing resources](/nestjs/writing-resources) are the exceptions, and so is the `400` of a document that gets both a `403` and a `422`.
 
 ## Class DTOs
 

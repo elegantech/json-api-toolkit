@@ -1,10 +1,14 @@
 import 'reflect-metadata';
-import { HttpException } from '@nestjs/common';
+import { Controller, HttpException } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
 import { Column, ManyToOne, VersionColumn } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
+import { JsonApiBody } from '../decorators/json-api-body.decorator.js';
 import { JsonApiResourceField } from '../decorators/json-api-resource-field.decorator.js';
 import { JsonApiResource } from '../decorators/json-api-resource.decorator.js';
+import { JsonApiUpdateResource } from '../decorators/json-api-rest-decorators.js';
 import { getJsonApiCreateDto, getJsonApiUpdateDto } from '../dto/json-api-dto-factory.js';
 import { JsonApiValidationPipe } from './json-api-validation.pipe.js';
 
@@ -30,6 +34,11 @@ class Statement {
   // TypeORM maintains it; no declaration needed for it to be refused.
   @VersionColumn()
   version?: number;
+
+  // Never served, so nothing may say that it exists.
+  @Column('varchar')
+  @JsonApiResourceField({ hidden: true, readOnly: true })
+  checksum?: string;
 
   // The same declaration on a relation: pointed once when the statement is
   // issued, never re-pointed.
@@ -67,8 +76,14 @@ class UpdateStatementDto extends getJsonApiUpdateDto(Statement) {}
 
 class UpdateReceiptDto extends getJsonApiUpdateDto(Receipt) {}
 
+class ShortUpdateStatementDto extends getJsonApiUpdateDto(Statement, {
+  attributesExclude: ['label'],
+  relationships: [],
+}) {}
+
 interface IErrorEnvelope {
-  errors: { code?: string; detail?: string; source?: { pointer?: string } }[];
+  status?: number;
+  errors: { status?: string; code?: string; detail?: string; source?: { pointer?: string } }[];
 }
 
 const isErrorEnvelope = (value: unknown): value is IErrorEnvelope =>
@@ -93,9 +108,17 @@ const validate = async (metatype: new () => object, body: unknown): Promise<IErr
       throw error;
     }
 
-    return response;
+    return { status: error.getStatus(), errors: response.errors };
   }
 };
+
+/**
+ * The refusal of one member the resource serves and the document does not accept.
+ */
+const readOnly = (pointer: string): object => ({
+  status: 403,
+  errors: [{ status: '403', code: 'json-api/READ_ONLY_FIELD', title: 'Forbidden', source: { pointer } }],
+});
 
 const patch = (attributes: Record<string, unknown>): unknown => ({
   data: { type: 'statements', id: '0192f0c2-0000-7000-8000-000000000001', attributes },
@@ -103,21 +126,56 @@ const patch = (attributes: Record<string, unknown>): unknown => ({
 
 const post = (attributes: Record<string, unknown>): unknown => ({ data: { type: 'statements', attributes } });
 
-// The user-visible payoff of the read/write split: an attribute the update
-// document does not declare is refused by `forbidNonWhitelisted`, so a client
-// asking to change something it may not change is told so — instead of getting
-// a `200` that reads as if the whole request had been applied.
+// The user-visible payoff of the read/write split: a client asking to change
+// something it may not change is told so — instead of getting a `200` that reads
+// as if the whole request had been applied.
 describe('an attribute a document does not accept', () => {
-  it('answers 422 when an ORM-managed column is sent in an update', async () => {
-    const { errors } = await validate(UpdateStatementDto, patch({ label: 'ok', version: 7 }));
+  it('answers 403 when an ORM-managed column is sent', async () => {
+    await expect(validate(UpdateStatementDto, patch({ label: 'ok', version: 7 }))).resolves.toMatchObject(
+      readOnly('/data/attributes/version')
+    );
 
-    expect(errors[0]).toMatchObject({ code: 'whitelistValidation', source: { pointer: '/data/attributes/version' } });
+    await expect(
+      validate(CreateStatementDto, post({ label: 'ok', reference: 'a', version: 7 }))
+    ).resolves.toMatchObject(readOnly('/data/attributes/version'));
   });
 
-  it("answers 422 when a `readOnly: 'onUpdate'` attribute is sent in an update", async () => {
-    const { errors } = await validate(UpdateStatementDto, patch({ reference: 'INV-2' }));
+  it("answers 403 when a `readOnly: 'onUpdate'` attribute is sent in an update", async () => {
+    await expect(validate(UpdateStatementDto, patch({ reference: 'INV-2' }))).resolves.toMatchObject(
+      readOnly('/data/attributes/reference')
+    );
+  });
 
-    expect(errors[0]).toMatchObject({ code: 'whitelistValidation', source: { pointer: '/data/attributes/reference' } });
+  it('answers 403 whatever the value is, `null` included', async () => {
+    await expect(validate(UpdateStatementDto, patch({ version: null }))).resolves.toMatchObject(
+      readOnly('/data/attributes/version')
+    );
+  });
+
+  it('answers 403 when the options of the document leave the attribute out', async () => {
+    await expect(validate(ShortUpdateStatementDto, patch({ label: 'renamed' }))).resolves.toMatchObject(
+      readOnly('/data/attributes/label')
+    );
+  });
+
+  it('answers 422 to one that is also hidden, as if it did not exist', async () => {
+    for (const attribute of ['checksum', 'nothing']) {
+      await expect(validate(UpdateStatementDto, patch({ [attribute]: 'x' }))).resolves.toMatchObject({
+        status: 422,
+        errors: [{ code: 'whitelistValidation', source: { pointer: `/data/attributes/${attribute}` } }],
+      });
+    }
+  });
+
+  it('answers 400 with every error when something else is wrong', async () => {
+    const { status, errors } = await validate(UpdateStatementDto, patch({ version: 7, nothing: 'x' }));
+
+    expect(status).toBe(400);
+
+    expect(errors.map((error) => [error.status, error.code]).toSorted()).toEqual([
+      ['403', 'json-api/READ_ONLY_FIELD'],
+      ['422', 'whitelistValidation'],
+    ]);
   });
 
   it('accepts that same attribute on create, where it is legitimately settable', async () => {
@@ -131,6 +189,10 @@ describe('an attribute a document does not accept', () => {
 
     expect(errors).toEqual([]);
   });
+});
+
+const receipt = (relationships: Record<string, unknown>): unknown => ({
+  data: { type: 'receipts', id: '0192f0c2-0000-7000-8000-000000000003', relationships },
 });
 
 const linkage = (): unknown => ({ data: { type: 'ledgers', id: '0192f0c2-0000-7000-8000-000000000002' } });
@@ -173,8 +235,8 @@ describe('a nested member sent as null', () => {
 // declared the same relationships, re-pointing an immutable relation validated
 // cleanly and the refusal — if any — had to come from the service.
 describe('a relationship a document does not accept', () => {
-  it("answers 422 when a `readOnly: 'onUpdate'` relation is re-pointed in an update", async () => {
-    const { errors } = await validate(UpdateStatementDto, {
+  it("answers 403 when a `readOnly: 'onUpdate'` relation is re-pointed in an update", async () => {
+    const outcome = await validate(UpdateStatementDto, {
       data: {
         type: 'statements',
         id: '0192f0c2-0000-7000-8000-000000000001',
@@ -182,10 +244,7 @@ describe('a relationship a document does not accept', () => {
       },
     });
 
-    expect(errors[0]).toMatchObject({
-      code: 'whitelistValidation',
-      source: { pointer: '/data/relationships/ledger' },
-    });
+    expect(outcome).toMatchObject(readOnly('/data/relationships/ledger'));
   });
 
   it('accepts that same relation on create, where it is legitimately settable', async () => {
@@ -208,17 +267,57 @@ describe('a relationship a document does not accept', () => {
     expect(errors).toEqual([]);
   });
 
-  it('refuses the whole member when the document accepts no relationship at all', async () => {
-    const { errors } = await validate(UpdateReceiptDto, {
-      data: {
-        type: 'receipts',
-        id: '0192f0c2-0000-7000-8000-000000000003',
-        relationships: { ledger: linkage() },
-      },
+  it('points at the relationship also when the document accepts none', async () => {
+    await expect(validate(UpdateReceiptDto, receipt({ ledger: linkage() }))).resolves.toMatchObject(
+      readOnly('/data/relationships/ledger')
+    );
+
+    await expect(validate(UpdateReceiptDto, receipt({ nothing: linkage() }))).resolves.toMatchObject({
+      status: 422,
+      errors: [{ code: 'whitelistValidation', source: { pointer: '/data/relationships/nothing' } }],
     });
 
-    // Coarser on purpose: with every relation refused the document declares no
-    // relationships object, so what is unexpected is the member, not one key of it.
-    expect(errors[0]).toMatchObject({ code: 'whitelistValidation', source: { pointer: '/data/relationships' } });
+    await expect(
+      validate(ShortUpdateStatementDto, {
+        data: {
+          type: 'statements',
+          id: '0192f0c2-0000-7000-8000-000000000001',
+          relationships: { category: linkage() },
+        },
+      })
+    ).resolves.toMatchObject(readOnly('/data/relationships/category'));
+  });
+});
+
+describe('the read-only fields in the OpenAPI document', () => {
+  @Controller()
+  class StatementsController {
+    @JsonApiUpdateResource(Statement)
+    updateStatement(@JsonApiBody() _body: UpdateStatementDto): void {}
+
+    @JsonApiUpdateResource(Receipt)
+    updateReceipt(@JsonApiBody() _body: UpdateReceiptDto): void {}
+  }
+
+  it('are left out of the write documents, since no request may carry them', async () => {
+    const moduleRef = await Test.createTestingModule({ controllers: [StatementsController] }).compile();
+
+    const app = moduleRef.createNestApplication();
+
+    await app.init();
+
+    const { components } = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+
+    await app.close();
+
+    const propertiesOf = (schema: string): string[] =>
+      Object.keys((components?.schemas?.[schema] as { properties?: object } | undefined)?.properties ?? {}).toSorted();
+
+    expect(propertiesOf('StatementUpdateAttributesDto')).toEqual(['label']);
+
+    expect(propertiesOf('StatementUpdateRelationshipsDto')).toEqual(['category']);
+
+    // It accepts no relationship, so the member itself is not there.
+    expect(propertiesOf('ReceiptUpdateDataDto')).toEqual(['attributes', 'id', 'type']);
   });
 });

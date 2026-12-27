@@ -42,7 +42,7 @@ recoveryCode?: string;
 
 - **Options combine, and only ever restrict.** A declaration can narrow what the ORM allows, and never widen it.
 - **One declaration drives every surface**: the create document, the update document, the served resource object, the serializer, the `fields` and `sort` enums, the documentation of `filter`, and the query layer.
-- **A refusal is an error, not a silence.** Sending a read-only attribute is a `422` that names it. Filtering or sorting by a field the resource refuses is a `400`, like a field it does not have.
+- **A refusal is an error, not a silence.** Sending a read-only field is a `403` that names it, or the `422` of a field that does not exist when it is also hidden. Filtering or sorting by a field the resource refuses is a `400`, like a field it does not have.
 
 The same decorator also documents the field: see [Documenting fields](/nestjs/documenting-fields).
 

@@ -34,6 +34,13 @@ export const JSON_API_ERROR_CODES = {
   CLIENT_GENERATED_ID: 'json-api/CLIENT_GENERATED_ID',
 
   /**
+   * A write document with a field the resource serves and does not let clients set on that operation (`403`): one
+   * TypeORM maintains, one declared `readOnly`, or one the options of the document leave out. `source.pointer` names
+   * it.
+   */
+  READ_ONLY_FIELD: 'json-api/READ_ONLY_FIELD',
+
+  /**
    * A write that links to a resource that does not exist (`404`), one error for each; `source.pointer` is the `id` that
    * names it.
    */
