@@ -5,6 +5,7 @@ import { EntityNotFoundError, type FindOneOptions, type FindOptionsWhere } from 
 import type { IJsonApiError, ResourceClass } from '@elegantech/json-api-core';
 
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
+import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 
 import { replyWithErrors } from './reply-with-errors.js';
 
@@ -57,11 +58,16 @@ const resolveResourceType = (entityClass: unknown): string => {
 };
 
 /**
- * The two fields this filter reads off a TypeORM `EntityNotFoundError`, whichever module instance built it.
+ * The fields this filter reads off a TypeORM `EntityNotFoundError`, whichever module instance built it.
  */
 export interface IEntityNotFoundErrorLike {
   readonly entityClass: unknown;
   readonly criteria: unknown;
+
+  /**
+   * Why no resource could have the id. Only `assertResolvableId` adds it, to the errors it raises.
+   */
+  readonly idDefect?: string;
 }
 
 /**
@@ -70,7 +76,7 @@ export interface IEntityNotFoundErrorLike {
  * A runtime tree can end up with two physical copies of `typeorm` (a prune that re-resolves an optional peer
  * differently for some importers materialises the same version twice), and then the class object this package imports
  * is not the one the DataSource throws: `@Catch(EntityNotFoundError)` silently stops matching and every 404 leaves as a 500.
- * `name` is a getter over `constructor.name` in TypeORM's error base, so it identifies the error across instances; the
+ * `name` is a getter over `constructor.name` in TypeORM's error base, so it identifies the error across instances; its
  * two fields are checked so an unrelated error that happens to carry the name is not dressed up as a missing resource.
  */
 export const isEntityNotFoundError = (exception: unknown): exception is IEntityNotFoundErrorLike =>
@@ -86,6 +92,16 @@ export const buildEntityNotFoundError = (exception: IEntityNotFoundErrorLike): I
   const id = resolveEntityId(exception.criteria) ?? 'unknown';
 
   const type = resolveResourceType(exception.entityClass);
+
+  if (exception.idDefect !== undefined) {
+    return {
+      status: '404',
+      code: JSON_API_ERROR_CODES.INVALID_RESOURCE_ID,
+      title: 'Resource Not Found',
+      detail: `Id '${id}' of type '${type}' is not valid: ${exception.idDefect}.`,
+      meta: { value: { id } },
+    };
+  }
 
   return {
     status: '404',

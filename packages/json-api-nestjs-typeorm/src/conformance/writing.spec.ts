@@ -259,6 +259,14 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(404);
         });
 
+        it('answers 404 to an update of an id larger than the key can hold (#64)', async () => {
+          const id = '99999999999999';
+
+          const { status } = await api.patch(`/articles/${id}`, update({ id, attributes: { title: 'Changed' } }));
+
+          expect(status).toBe(404);
+        });
+
         it('answers 404 when a to-one relationship names a resource that does not exist (#44)', async () => {
           const { status, body } = await api.patch(
             '/articles/1',
@@ -375,6 +383,14 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           const { status: statusAfter } = await api.get('/articles/2');
 
           expect(statusAfter).toBe(404);
+        });
+
+        it('answers 404 to a delete of an id no resource could have (#64)', async () => {
+          for (const id of ['first', '99999999999999']) {
+            const { status } = await api.delete(`/articles/${id}`);
+
+            expect(status).toBe(404);
+          }
         });
 
         it('answers 404 to a delete of a resource that does not exist', async () => {

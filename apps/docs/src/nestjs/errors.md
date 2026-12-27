@@ -8,7 +8,8 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | spells a `filter` parameter with a name the specification does not allow | `400` |  |
 | leaves out a filter the route requires | `400`, or `403` | `json-api/REQUIRED_FILTER` |
 | creates a resource and names its `id` | `403` | `json-api/CLIENT_GENERATED_ID` |
-| addresses a resource that does not exist, or that the caller does not reach | `404` |  |
+| addresses a resource that does not exist, or that the caller does not reach | `404` | `EntityNotFound` |
+| has an id in the URL that the key of the resource could never hold | `404` | `json-api/INVALID_RESOURCE_ID` |
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` |
 | uses a method the path is not served under | `405` |  |
 | has an `Accept` that rules out JSON:API | `406` |  |
@@ -45,6 +46,7 @@ expect(response.body).toHaveJsonApiErrors([
 | --- | --- | --- |
 | `json-api/REQUIRED_FILTER` | `400`, or `403` | A collection is queried without a filter the route requires. |
 | `json-api/CLIENT_GENERATED_ID` | `403` | A document that creates a resource names its `id`. |
+| `json-api/INVALID_RESOURCE_ID` | `404` | The id in the URL is not one the resource could have, such as `/articles/undefined`. |
 | `json-api/RELATED_RESOURCE_NOT_FOUND` | `404` | A write links to a resource that does not exist. |
 | `json-api/RESOURCE_ID_MISMATCH` | `409` | An update carries an `id` that is not the one of its resource. |
 | `json-api/REQUIRED_RELATIONSHIP` | `422` | A `PATCH` unlinks a relationship the resource requires. |

@@ -87,7 +87,11 @@ The schema marks both as required. A key the document does not declare (misspell
 
 ## Ids from the route
 
-`assertResolvableId(Entity, id)` refuses, as a `404`, an id the `uuid` primary key of the entity could never hold.
+`assertResolvableId(Entity, id, entityManager)` refuses, as a `404`, an id the primary key of the entity could never hold:
+
+- One that is not a uuid, when the key is a `uuid`.
+- One that is not made of digits, when the key is an integer.
+- An integer too large for the column, on PostgreSQL and CockroachDB. This one needs the `entityManager`, which is optional, to know the size of the column.
 
 `CrudServiceBase` already applies it to the id of the resource itself on every operation that takes one. Call it yourself when a service takes an id from the route and looks up **another** entity with it, such as a nested create that resolves its parent:
 
@@ -96,7 +100,21 @@ import {
   assertResolvableId,
 } from '@elegantech/json-api-nestjs-typeorm/utils';
 
-assertResolvableId(Profile, profileId);
+assertResolvableId(Profile, profileId, this.entityManager);
 ```
 
-A malformed id in the path is then _not found_, where it would abort the statement in PostgreSQL.
+A malformed id in the path is then _not found_, where it would abort the statement in PostgreSQL. Its code is `json-api/INVALID_RESOURCE_ID` and its `detail` gives the reason, so a client that built the URL wrong can tell it from a resource that does not exist:
+
+```json
+{
+  "errors": [
+    {
+      "status": "404",
+      "code": "json-api/INVALID_RESOURCE_ID",
+      "title": "Resource Not Found",
+      "detail": "Id 'undefined' of type 'profiles' is not valid: it must be a UUID.",
+      "meta": { "value": { "id": "undefined" } }
+    }
+  ]
+}
+```
