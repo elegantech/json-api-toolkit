@@ -159,6 +159,31 @@ describe('JsonApiAllExceptionsFilter', () => {
     });
   });
 
+  // What `assertResolvableId` raises. The code tells it from a resource that is gone, which a client cannot fix.
+  it('gives an id the key could never hold a code of its own', () => {
+    const { host, json, status } = createContext();
+
+    const exception = Object.assign(new EntityNotFoundError(class Sample {}, { id: 'undefined' }), {
+      idDefect: 'it must be an integer',
+    });
+
+    filter.catch(exception, host);
+
+    expect(status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
+
+    expect(json).toHaveBeenCalledWith({
+      errors: [
+        {
+          status: '404',
+          code: 'json-api/INVALID_RESOURCE_ID',
+          title: 'Resource Not Found',
+          detail: "Id 'undefined' of type 'unknown' is not valid: it must be an integer.",
+          meta: { value: { id: 'undefined' } },
+        },
+      ],
+    });
+  });
+
   it('still 500s an error that only borrows the name', () => {
     const { host, status } = createContext();
 

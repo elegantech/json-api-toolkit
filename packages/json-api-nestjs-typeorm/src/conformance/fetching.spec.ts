@@ -91,13 +91,15 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(status).toBe(404);
         });
 
-        it.fails('answers 404 for an id no resource could have (#64)', async () => {
-          const { status } = await api.get('/articles/first');
+        it('answers 404 for an id no resource could have (#64)', async () => {
+          const { status, body } = await api.get('/articles/first');
 
           expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ code: 'json-api/INVALID_RESOURCE_ID' }]);
         });
 
-        it.fails('answers 404 for an id larger than the key can hold (#64)', async () => {
+        it('answers 404 for an id larger than the key can hold (#64)', async () => {
           const { status } = await api.get('/articles/99999999999999');
 
           expect(status).toBe(404);
@@ -130,6 +132,14 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           const { status } = await api.get(`/articles/${MISSING_ID}/relationships/tags`);
 
           expect(status).toBe(404);
+        });
+
+        it('answers 404 for a relationship of an id no resource could have (#64)', async () => {
+          for (const id of ['first', '99999999999999']) {
+            const { status } = await api.get(`/articles/${id}/relationships/tags`);
+
+            expect(status).toBe(404);
+          }
         });
 
         it('answers 404 for a relationship the resource does not have', async () => {

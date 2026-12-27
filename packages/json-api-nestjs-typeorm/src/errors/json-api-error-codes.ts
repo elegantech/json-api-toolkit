@@ -22,6 +22,12 @@ export const JSON_API_ERROR_CODES = {
   RESOURCE_ID_MISMATCH: 'json-api/RESOURCE_ID_MISMATCH',
 
   /**
+   * A URL with an id the key of the resource could never hold, such as `/articles/undefined` (`404`). The status is the
+   * one of any resource that does not exist; the code tells a client that it built the URL wrong.
+   */
+  INVALID_RESOURCE_ID: 'json-api/INVALID_RESOURCE_ID',
+
+  /**
    * A document that creates a resource and names its `data.id` (`403`): the server assigns ids. `source.pointer` is
    * `/data/id`.
    */

@@ -12,6 +12,11 @@ import { getJsonApiResourceMetadata } from './json-api-resource-type.js';
 export type ResourceIdFormat = 'integer' | 'string' | 'uuid';
 
 /**
+ * Digits, with an optional sign: how a document or a URL spells the id of a resource keyed by an integer.
+ */
+export const INTEGER_ID_PATTERN = /^-?\d+$/;
+
+/**
  * The format the ids of `resource` have, decided by the column behind its id property. `idPropertyType: 'integer'` of
  * `@JsonApiResource` answers where no column does: a plain resource class, or a key the application converts itself.
  */

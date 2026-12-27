@@ -202,7 +202,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   }
 
   async findOne(id: string | number, options: IServiceOperationOptions = {}): Promise<TEntity> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     const params: JsonApiSingleQueryParamsDto = this.normalizeQueryParams(options.queryParams ?? {});
 
@@ -236,7 +236,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     id: string | number,
     options: IServiceOperationOptions & { withDeleted?: boolean } = {}
   ): Promise<void> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     const exists = await this.entityManager.exists(this.entityClass, {
       where: this.scopedWhere(id, options),
@@ -288,7 +288,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     body: IServiceOperationBody<TAttributes>,
     options: IServiceOperationOptions = {}
   ): Promise<TEntity> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     this.ensureSameResourceOrThrow(id, body);
 
@@ -328,7 +328,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   }
 
   async remove(id: string | number, options: IDeleteServiceOperationOptions = {}): Promise<TEntity> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     const supportsSoftDelete = this.supportsSoftDelete();
 
@@ -350,7 +350,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   }
 
   async restore(id: string | number, options: IServiceOperationOptions = {}): Promise<TEntity> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     if (!this.supportsSoftDelete()) {
       throw new BadRequestException('Soft delete is not supported for this resource.');
@@ -376,7 +376,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     id: string | number,
     relationshipName: string
   ): Promise<{ data: IJsonApiResourceRelationshipData[] }> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     await this.ensureEntityExistsOrThrow(id);
 
@@ -398,7 +398,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     relationshipName: string,
     identifiers: JsonApiResourceIdentifierDto[]
   ): Promise<void> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     await this.ensureEntityExistsOrThrow(id);
 
@@ -416,7 +416,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     relationshipName: string,
     identifiers: JsonApiResourceIdentifierDto[]
   ): Promise<void> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     await this.ensureEntityExistsOrThrow(id);
 
@@ -434,7 +434,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     relationshipName: string,
     identifiers: JsonApiResourceIdentifierDto[]
   ): Promise<void> {
-    this.ensureUuidIdOrThrow(id);
+    this.ensureResolvableIdOrThrow(id);
 
     await this.ensureEntityExistsOrThrow(id);
 
@@ -699,8 +699,8 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
    * the same rule to a **parent** entity whose id arrives from the path (this one only ever guards the resource's
    * own).
    */
-  private ensureUuidIdOrThrow(id: string | number): void {
-    assertResolvableId(this.entityClass, id);
+  private ensureResolvableIdOrThrow(id: string | number): void {
+    assertResolvableId(this.entityClass, id, this.entityManager);
   }
 
   /**

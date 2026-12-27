@@ -22,7 +22,7 @@ import type { ClassType, JsonApiResourceMetadata, ResourceClass } from '@elegant
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { Nested, NestedArray } from '#/utils/class-validator-decorators.js';
-import { type ResourceIdFormat, resolveResourceIdFormat } from '#/utils/resource-id-format.js';
+import { INTEGER_ID_PATTERN, type ResourceIdFormat, resolveResourceIdFormat } from '#/utils/resource-id-format.js';
 
 const reflector = new Reflector();
 
@@ -250,11 +250,6 @@ export class JsonApiDataWrapperDto<
 const setClassName = (target: AnyConstructor, name: string): void => {
   Object.defineProperty(target, 'name', { value: name });
 };
-
-/**
- * Digits, with an optional sign: how a document spells the id of a resource keyed by an integer.
- */
-const INTEGER_ID_PATTERN = /^-?\d+$/;
 
 /**
  * How each id format is validated and documented, beyond the non-empty string `JsonApiResourceIdentifierDto` asks for.
