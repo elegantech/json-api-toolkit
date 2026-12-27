@@ -50,32 +50,10 @@ import {
 } from '@elegantech/json-api-core';
 
 import { andColumnConditions } from './and-column-conditions.js';
+import { type FilterValue, toFilterValue } from './filter-value.js';
 import { scopeWhere } from './scope-where.js';
 
 const reflector = new Reflector();
-
-type Primitive = string | number | boolean | null;
-
-/**
- * Coerces a raw query-string token to its primitive type (`null`/boolean/number/string).
- */
-const toTyped = (value: string): Primitive => {
-  if (value === 'null') {
-    return null;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  const numeric = Number(value);
-
-  return Number.isFinite(numeric) && value.trim() !== '' ? numeric : value;
-};
 
 /**
  * Normalises a `$in` / `$between` value (comma string or array) to a string array.
@@ -96,47 +74,48 @@ const ensureArray = (raw: unknown): string[] => {
 };
 
 /**
- * Maps each filter operator to its TypeORM `FindOperator`. Values flow in as `unknown` (query-string origin); TypeORM's
- * operator helpers accept them generically, so no per-value cast is needed.
+ * The pattern of a `like`: anywhere in the text, unless the client places the `%` itself.
  */
-const opMap: Record<FilterOp, (value: unknown) => unknown> = {
-  $eq: (value) => value,
-  $ne: (value) => Not(value),
-  $gt: (value) => MoreThan(value),
-  $gte: (value) => MoreThanOrEqual(value),
-  $lt: (value) => LessThan(value),
-  $lte: (value) => LessThanOrEqual(value),
-  $like: (value) => Like(String(value).includes('%') ? String(value) : `%${String(value)}%`),
-  $ilike: (value) => ILike(String(value).includes('%') ? String(value) : `%${String(value)}%`),
+const toPattern = (raw: unknown): string => {
+  const text = String(raw);
+
+  return text.includes('%') ? text : `%${text}%`;
+};
+
+/**
+ * Maps each filter operator to its TypeORM `FindOperator`. `read` converts a value to the type of the column; patterns
+ * and the values of a dictionary are text whatever the column is, so they do without it.
+ */
+const opMap: Record<FilterOp, (raw: unknown, read: (value: unknown) => FilterValue) => unknown> = {
+  $eq: (raw, read) => read(raw),
+  $ne: (raw, read) => Not(read(raw)),
+  $gt: (raw, read) => MoreThan(read(raw)),
+  $gte: (raw, read) => MoreThanOrEqual(read(raw)),
+  $lt: (raw, read) => LessThan(read(raw)),
+  $lte: (raw, read) => LessThanOrEqual(read(raw)),
+  $like: (raw) => Like(toPattern(raw)),
+  $ilike: (raw) => ILike(toPattern(raw)),
   // The `$valueInAnyKey*` operators search any value of a JSONB dictionary column (Postgres only).
-  $valueInAnyKeyEq: (value) =>
-    Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value = :q)`, { q: String(value) }),
-  $valueInAnyKeyLike: (value) => {
-    const pattern = String(value).includes('%') ? String(value) : `%${String(value)}%`;
-
-    return Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value LIKE :q)`, {
-      q: pattern,
-    });
-  },
-  $valueInAnyKeyIlike: (value) => {
-    const pattern = String(value).includes('%') ? String(value) : `%${String(value)}%`;
-
-    return Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value ILIKE :q)`, {
-      q: pattern,
-    });
-  },
+  $valueInAnyKeyEq: (raw) =>
+    Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value = :q)`, { q: String(raw) }),
+  $valueInAnyKeyLike: (raw) =>
+    Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value LIKE :q)`, {
+      q: toPattern(raw),
+    }),
+  $valueInAnyKeyIlike: (raw) =>
+    Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_each_text(${alias}) AS kv WHERE kv.value ILIKE :q)`, {
+      q: toPattern(raw),
+    }),
   // Postgres array-column operators: containment (`@>`) and overlap (`&&`).
-  $arrayContains: (value) => ArrayContains(ensureArray(value).map((token) => toTyped(token))),
-  $arrayOverlap: (value) => ArrayOverlap(ensureArray(value).map((token) => toTyped(token))),
-  $in: (value) => In(ensureArray(value).map((token) => toTyped(token))),
-  $between: (value) => {
-    const parts = ensureArray(value).map((token) => toTyped(token));
-
-    const [first, second] = parts.length >= 2 ? parts : [parts[0] ?? null, parts[0] ?? null];
+  $arrayContains: (raw, read) => ArrayContains(ensureArray(raw).map((item) => read(item))),
+  $arrayOverlap: (raw, read) => ArrayOverlap(ensureArray(raw).map((item) => read(item))),
+  $in: (raw, read) => In(ensureArray(raw).map((item) => read(item))),
+  $between: (raw, read) => {
+    const [first = null, second = first] = ensureArray(raw).map((item) => read(item));
 
     return Between(first, second);
   },
-  $isnull: (value) => (value === true || value === 'true' || value === '1' ? IsNull() : Not(IsNull())),
+  $isnull: (raw) => (raw === true || raw === 'true' || raw === '1' ? IsNull() : Not(IsNull())),
 };
 
 /**
@@ -183,45 +162,6 @@ const addCondition = (target: Record<string, unknown>, path: string[], condition
     }
 
     cursor = cursor[key] as Record<string, unknown>;
-  }
-};
-
-/**
- * Expands a single filter node into `target`: primitive → equality, `$`-leaf → operator, else recurse. Conditions that
- * land on the same field are AND-ed ({@link addCondition}).
- */
-const expandNode = (target: Record<string, unknown>, path: string[], node: unknown): void => {
-  if (!isPlainObject(node)) {
-    addCondition(target, path, toTyped(String(node)));
-
-    return;
-  }
-
-  if (isOperatorObject(node)) {
-    for (const [operatorKey, raw] of Object.entries(node)) {
-      const operator = operatorKey as FilterOp;
-
-      const parsed =
-        operator === '$in' ||
-        operator === '$between' ||
-        operator === '$isnull' ||
-        operator === '$arrayContains' ||
-        operator === '$arrayOverlap'
-          ? raw
-          : toTyped(String(raw));
-
-      addCondition(target, path, opMap[operator](parsed));
-    }
-
-    return;
-  }
-
-  for (const [key, value] of Object.entries(node)) {
-    if (key === '$or' || key.startsWith('$')) {
-      continue;
-    }
-
-    expandNode(target, [...path, key], value);
   }
 };
 
@@ -561,13 +501,51 @@ const validateFilterFields = (
 };
 
 /**
+ * Expands a single filter node into `target`: primitive → equality, `$`-leaf → operator, else recurse. Each value is
+ * read for the type of the column its path leads to. Conditions that land on the same field are AND-ed ({@link
+ * addCondition}).
+ */
+const expandNode = (
+  target: Record<string, unknown>,
+  entityClass: ClassType<object>,
+  path: string[],
+  node: unknown
+): void => {
+  // A bare value is an equality.
+  const conditions = isPlainObject(node) ? node : { $eq: node };
+
+  if (!isOperatorObject(conditions)) {
+    for (const [key, value] of Object.entries(conditions)) {
+      if (!key.startsWith('$')) {
+        expandNode(target, entityClass, [...path, key], value);
+      }
+    }
+
+    return;
+  }
+
+  const resolution = resolveFieldPath(entityClass, path);
+
+  const columnType = resolution.kind === 'column' ? resolution.type : undefined;
+
+  const read = (value: unknown): FilterValue => toFilterValue(value, columnType);
+
+  for (const [operator, raw] of Object.entries(conditions)) {
+    addCondition(target, path, opMap[operator as FilterOp](raw, read));
+  }
+};
+
+/**
  * The conditions of a group, AND-ed in one TypeORM `where` object.
  */
-const expandGroup = (group: Record<string, unknown>): FindOptionsWhere<ObjectLiteral> => {
+const expandGroup = (
+  group: Record<string, unknown>,
+  entityClass: ClassType<object>
+): FindOptionsWhere<ObjectLiteral> => {
   const where: Record<string, unknown> = {};
 
   for (const [rawPath, value] of Object.entries(group)) {
-    expandNode(where, rawPath.split('.').filter(Boolean), value);
+    expandNode(where, entityClass, rawPath.split('.').filter(Boolean), value);
   }
 
   // Dynamic filter objects are built as plain records; TypeORM's FindOptionsWhere
@@ -623,7 +601,7 @@ export function buildWhere<TEntity extends object>(
 
   const { $or, ...base } = filter;
 
-  const baseWhere = expandGroup(base);
+  const baseWhere = expandGroup(base, entityClass);
 
   // The filter of a URL carries its groups as an ARRAY; programmatic callers may
   // pass an object. Accept both forms — same as the DTO validator.
@@ -632,7 +610,7 @@ export function buildWhere<TEntity extends object>(
   // A group without conditions is left out: it would match every row and undo the others.
   const groups = orGroups
     .filter((group) => isPlainObject(group))
-    .map((group) => expandGroup(group))
+    .map((group) => expandGroup(group, entityClass))
     .filter((group) => Object.keys(group).length > 0);
 
   return (groups.length > 0 ? scopeWhere(groups, baseWhere) : [baseWhere]) as FindOptionsWhere<TEntity>[];

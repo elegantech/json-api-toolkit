@@ -12,6 +12,7 @@ The operators, and how conditions combine, are in [The filter dialect](/core/fil
 ## In this package
 
 - **A handler reads the filter as code writes it.** `JsonApiModule` and the query-params decorators translate the names once, so `query.filter` has `$` operators and nested relations (`{ author: { name: { $ilike: 'jane' } } }`), like a filter a service builds.
+- **A value is read for the type of its column**, never by its looks. `filter[code]=007` is the number 7 on an integer column and the text `007` on a text one, where `null` and `true` are plain text too: a field with no value is matched with `isnull`.
 - **`like` and `ilike` search anywhere in the text** when the value has no `%`, and take the value as the pattern when it has one.
 - **The array and dictionary operators need PostgreSQL**: array columns, and `jsonb` ones.
 - **A path takes up to 20 names.** A longer one answers `400`.
