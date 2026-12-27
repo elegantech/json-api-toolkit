@@ -1,5 +1,12 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.5.2
+
+### Bug Fixes
+
+- Stop answering `500` to a to-many relationship with a member that is already linked. A `POST` to a many-to-many relationship now links the members that are missing and succeeds when all of them are there. Naming a soft-deleted member that is still linked no longer fails either, in a `POST` or in an update. ([`df16ef0`](https://github.com/elegantech/json-api-toolkit/commit/df16ef00a770ae187a8276cdccce64f9013f9ef6))
+- Stop removing the members of a to-many relationship when its replacement is refused. A `PATCH` to the relationship that names a resource that does not exist already answered `404`, but the members it had were gone. The replacement now runs in a transaction, so a refused one changes nothing. ([`9263315`](https://github.com/elegantech/json-api-toolkit/commit/9263315cc279d9b8bb6b441325e64899787cfec0))
+
 ## 0.5.1
 
 ### Documentation
