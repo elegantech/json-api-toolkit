@@ -17,7 +17,8 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | updates a resource with the `id` of another | `409` | `json-api/RESOURCE_ID_MISMATCH` |
 | sends a body that is not JSON:API | `415` |  |
 | fails validation | `422` | `whitelistValidation`, or the constraint that failed |
-| filters with an operator the type of the column does not take, or with a malformed UUID | `422` | `isUuid` for the UUID |
+| filters with an operator the type of the column does not take | `422` | `IsJsonApiFilter` |
+| filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused) | `422` | The constraint that failed, such as `isInt` |
 | unlinks a relationship the resource cannot exist without | `422` | `json-api/REQUIRED_RELATIONSHIP` |
 
 `source.pointer` names the member at fault in a body, and `source.parameter` the one in the query or the path.

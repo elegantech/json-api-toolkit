@@ -27,6 +27,28 @@ A name [the specification does not allow](https://jsonapi.org/format/1.1/#query-
 | `filter[author][name]=x`   | `filter[author.name]`       |
 | `filter[$or][0][status]=a` | `filter[or][0][status]`     |
 
+## Values that are refused
+
+A value the column cannot hold answers `422`, with its parameter in `source.parameter` and the reason in `detail`. The `code` is the one the validation of a body gives to the same mistake:
+
+| The column is | It takes | `code` |
+| --- | --- | --- |
+| an integer | Digits, with an optional sign. On PostgreSQL and CockroachDB, only as large as the column. | `isInt` |
+| a decimal | A number. | `isNumber` |
+| a boolean | `true`, `false`, `1` or `0`. | `isBoolean` |
+| an enum | One of its values. | `isEnum` |
+| a UUID | A UUID. | `isUuid` |
+| a date, a time or both | ISO 8601: `2026-12-31`, `2026-12-31T23:59:59Z` or `23:59:59`. | `isIso8601` |
+| `jsonb` | JSON. | `isJson` |
+| an array | A whole array, `{a,b}`. `arrayContains` and `arrayOverlap` take a list of members. | `isArray` |
+
+- `isnull` takes the values of a boolean on any column, and it is what matches a field with no value: `null` is one more text on a text column, and is refused on the rest.
+- `like` and `ilike` need a text column. On any other they answer `422`, with the code `IsJsonApiFilter`.
+- In a URL, the `+` of a time offset is written `%2B`, because a `+` is read as a space.
+- A type that is not in the table, such as `inet`, is not checked. The database refuses its wrong values, and the answer is a `500`.
+
+A service that calls `buildWhere` or `buildFindManyOptions` passes its `EntityManager` as the last argument, optional, to have the size of the numbers checked too.
+
 ## A handler with its own query class
 
 A handler that takes a plain `@Query()` with a class of its own, not one that extends `JsonApiQueryParamsDto`, marks its `filter` with `@IsJsonApiFilter()`. Without it the filter arrives as the URL spells it.

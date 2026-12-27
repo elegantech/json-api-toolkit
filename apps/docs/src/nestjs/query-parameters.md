@@ -43,7 +43,7 @@ findAll(
 | names a field or a relation the resource does not have                                    | `400`   |
 | filters or sorts by a field the resource [does not let clients use](/nestjs/field-access) | `400`   |
 | filters with an operator the type of the column does not take                             | `422`   |
-| filters a `uuid` column with a value that is not a UUID                                   | `422`   |
+| filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused)  | `422`   |
 
 ## Pagination
 
