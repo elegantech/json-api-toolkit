@@ -3,7 +3,8 @@ import type { RelationMetadataArgs } from 'typeorm/metadata-args/RelationMetadat
 
 import { PickType } from '@nestjs/mapped-types';
 import { ApiProperty } from '@nestjs/swagger';
-import { Allow, getMetadataStorage, ValidateIf, ValidationTypes } from 'class-validator';
+import { Type as TransformType } from 'class-transformer';
+import { Allow, getMetadataStorage, IsObject, ValidateIf, ValidateNested, ValidationTypes } from 'class-validator';
 import { getMetadataArgsStorage } from 'typeorm';
 
 import type { ClassType, IJsonApiFieldAccess } from '@elegantech/json-api-core';
@@ -18,6 +19,7 @@ import {
 import { getRelationIdMirrorMap } from '#/entity/entity-metadata.js';
 import { Nested } from '#/utils/class-validator-decorators.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
+import { getJsonApiResourceMetadata } from '#/utils/json-api-resource-type.js';
 
 import {
   documentedMetadataFactory,
@@ -34,6 +36,7 @@ import {
   DOCUMENT_MEMBERS,
   type JsonApiResourceIdentifierDto,
   type JsonApiResourceObjectDto,
+  refuseReadOnlyFields,
   RESOURCE_OBJECT_MEMBERS,
 } from './json-api.common.js';
 
@@ -290,6 +293,13 @@ const buildDocumentSchemas = (
 
   assertRequiredRelationshipsDeclared(entity, kind, required, declared);
 
+  if (kind !== 'read') {
+    refuseReadOnlyFields(
+      RelationshipsDto.prototype as object,
+      getServedRelationshipKeys(entity).filter((key) => !declared.has(key))
+    );
+  }
+
   const DataDto = buildDataDto(entity, AttributesDto, RelationshipsDto, nameSeed, kind, required.size > 0);
 
   return {
@@ -375,6 +385,24 @@ const nestedRequired = (
   documentation: IJsonApiFieldDocumentation = {}
 ): void => {
   Nested(TargetClass, { required: true, ...documentation })(prototype, propertyName);
+};
+
+/**
+ * Declares a nested member that accepts nothing, so each thing a client puts in it gets its own answer: `403` for a
+ * field the resource serves, `422` for one it does not have. The schema leaves the member out.
+ */
+const nestedUndocumented = (
+  TargetClass: ClassType<Record<string, unknown>>,
+  prototype: object,
+  propertyName: string
+): void => {
+  ValidateIf(isDefinedCondition)(prototype, propertyName);
+
+  IsObject()(prototype, propertyName);
+
+  ValidateNested()(prototype, propertyName);
+
+  TransformType(() => TargetClass)(prototype, propertyName);
 };
 
 /**
@@ -526,8 +554,9 @@ const buildAttributesDto = (
   // quietly exposed everything.
   const explicit = options.attributes ? new Set(options.attributes) : null;
 
-  const excluded = new Set([
-    ...(options.attributesExclude ?? []),
+  const excluded = new Set(options.attributesExclude);
+
+  const notAttributes = new Set([
     ...defaultExclude,
     // `@RelationId` FK mirror columns (e.g. `userId`, `coachId`) are surfaced as
     // relationship linkage, never as attributes — exclude them from the DTO the
@@ -547,18 +576,38 @@ const buildAttributesDto = (
   // The whole point of building one AttributesDto per document: a candidate that
   // survives the whitelists is still only declared where its access allows it —
   // readable on the served resource object, creatable on `POST`, updatable on
-  // `PATCH`. An attribute the document does not declare is refused by the pipe
-  // (`forbidNonWhitelisted`), so this is the read/write split becoming a 422.
-  const declared = candidates
-    .filter((candidate) => (explicit ? explicit.has(candidate) : true))
-    .filter((candidate) => !excluded.has(candidate))
-    .map((candidate): [string, IJsonApiFieldAccess] => [candidate, resolveAttributeAccess(entity, candidate, isEntity)])
+  // `PATCH`. The ones left out are refused, so this is the read/write split
+  // becoming an answer.
+  const resolved = candidates
+    .filter((candidate) => !notAttributes.has(candidate))
+    .map((candidate): [string, IJsonApiFieldAccess] => [
+      candidate,
+      resolveAttributeAccess(entity, candidate, isEntity),
+    ]);
+
+  const declared = resolved
+    .filter(([candidate]) => (explicit ? explicit.has(candidate) : true))
+    .filter(([candidate]) => !excluded.has(candidate))
     .filter(([, access]) => access[DOCUMENT_ACCESS[kind]]);
 
   const attributes = declared.map(([attribute]) => attribute);
 
+  // Served, and not accepted here. One that is not served stays undeclared, and
+  // gets the answer of an attribute that does not exist.
+  const relationKeys = new Set(getEntityRelationsMetadata(entity).map((relation) => relation.propertyName));
+
+  const readOnly =
+    kind === 'read'
+      ? []
+      : resolved
+          .filter(([candidate, access]) => access.readable && !attributes.includes(candidate))
+          .map(([candidate]) => candidate)
+          .filter((candidate) => !relationKeys.has(candidate));
+
   if (attributes.length === 0) {
     class EmptyAttributesDto {}
+
+    refuseReadOnlyFields(EmptyAttributesDto.prototype, readOnly);
 
     (EmptyAttributesDto as unknown as Record<string, unknown>)[JSON_API_EMPTY_DTO] = true;
 
@@ -583,6 +632,8 @@ const buildAttributesDto = (
   if (kind === 'update') {
     omitMissingAttributesInUpdate(PickedDto, attributes);
   }
+
+  refuseReadOnlyFields(PickedDto.prototype as object, readOnly);
 
   const attributesMetadata: Record<string, IOpenApiPropertyMetadata> = {};
 
@@ -741,6 +792,22 @@ const buildRelationshipsDto = (
   };
 };
 
+/**
+ * The relationships a response of the resource carries: the readable ones whose target is a resource too.
+ */
+const getServedRelationshipKeys = (entity: ClassType<object>): string[] =>
+  getEntityRelationsMetadata(entity)
+    .filter((relation) => {
+      const target = resolveRelationTarget(relation);
+
+      return (
+        target !== undefined &&
+        getJsonApiResourceMetadata(target) !== undefined &&
+        resolveJsonApiFieldAccess(entity, relation.propertyName).readable
+      );
+    })
+    .map((relation) => relation.propertyName);
+
 const buildRelationshipsDtoFromMap = (
   relationshipsMap: JsonApiRelationshipsMap,
   nameSeed: string,
@@ -848,6 +915,8 @@ const buildDataDto = (
   // factory throw a (misleadingly named) "circular dependency" error.
   if (hasAttributes) {
     nestedOmittableNeverNull(AttributesDto, DataDto.prototype, 'attributes');
+  } else {
+    nestedUndocumented(AttributesDto, DataDto.prototype, 'attributes');
   }
 
   // A required member makes its container required too: a document without
@@ -859,6 +928,8 @@ const buildDataDto = (
       DataDto.prototype,
       'relationships'
     );
+  } else {
+    nestedUndocumented(RelationshipsDto, DataDto.prototype, 'relationships');
   }
 
   allowJsonApiMembers(DataDto.prototype, RESOURCE_OBJECT_MEMBERS);

@@ -265,7 +265,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
       });
 
       describe('crud-updating-relationship-responses-403', () => {
-        it.fails('answers 403 to an attribute clients cannot change (#46)', async () => {
+        it('answers 403 to an attribute clients cannot change (#46)', async () => {
           const attributes = { createdAt: '2026-01-01T00:00:00.000Z' };
 
           const { status } = await api.patch('/articles/1', update({ attributes }));
@@ -273,7 +273,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(403);
         });
 
-        it.fails('answers 403 to a relationship clients cannot change (#46)', async () => {
+        it('answers 403 to a relationship clients cannot change (#46)', async () => {
           const { status } = await api.patch('/articles/1', update({ relationships: { editor: person(ANA) } }));
 
           expect(status).toBe(403);

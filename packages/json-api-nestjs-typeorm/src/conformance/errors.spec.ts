@@ -74,7 +74,7 @@ describe('JSON:API 1.1 conformance: errors', () => {
       });
 
       describe('errors-processing', () => {
-        it.fails('answers 400 to problems that have different statuses (#46)', async () => {
+        it('answers 400 to problems that have different statuses (#46)', async () => {
           const attributes = { createdAt: '2026-01-01T00:00:00.000Z', nothing: true };
 
           const { status } = await api.patch('/articles/1', { data: { type: 'articles', id: '1', attributes } });

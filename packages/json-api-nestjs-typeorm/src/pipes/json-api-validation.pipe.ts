@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import type { IJsonApiError } from '@elegantech/json-api-core';
+
 import { JSON_API_RAW_BODY_METADATA } from '#/constants.js';
 import { isJsonApiRawBodySchema } from '#/decorators/json-api-raw-body.decorator.js';
 import {
@@ -29,8 +31,9 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
    * **Not the response status.** A validation failure always answers HTTP 422, because the exception factory below
    * builds an `UnprocessableEntityException` regardless. Setting this to anything else therefore makes the document
    * disagree with the response it travels in — the spec defines `status` as "the HTTP status code applicable to this
-   * problem". Two refusals are not validation failures, and their errors say so whatever this is: a resource object of
-   * a type the endpoint does not serve answers `409`, and one that names its id in a document that creates it `403`.
+   * problem". Some refusals are not validation failures, and their errors say so whatever this is: a resource object of
+   * a type the endpoint does not serve is a `409`, and what the server does not let a client set is a `403` — the id of
+   * a resource it creates, or a read-only field.
    */
   errorStatus?: HttpStatus;
 
@@ -51,11 +54,30 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
 const PRIMITIVE_METATYPES = new Set<unknown>([String, Boolean, Number, Array, Object]);
 
 /**
- * The statuses a constraint may give its errors instead of the validation one, in the order they answer a request. A
- * document meant for another endpoint is answered as such: whatever else it gets wrong was judged against a resource it
- * does not describe. A request the server refuses to carry out is refused before what is wrong with it.
+ * The answer to a document with `errors`, whose constraints may have given them a status other than the validation one.
+ *
+ * A document meant for another endpoint is a conflict and nothing else: whatever more it gets wrong was judged against
+ * a resource it does not describe. Otherwise every error is answered, with the status they share or, when they have
+ * several, [the one that applies to all](https://jsonapi.org/format/1.1/#errors-processing): `400`.
  */
-const REFUSAL_STATUSES = [HttpStatus.CONFLICT, HttpStatus.FORBIDDEN] as const;
+const buildException = (errors: IJsonApiError[]): HttpException => {
+  const conflicts = errors.filter((error) => error.status === String(HttpStatus.CONFLICT));
+
+  if (conflicts.length > 0) {
+    return new HttpException({ errors: conflicts }, HttpStatus.CONFLICT);
+  }
+
+  const forbidden = errors.filter((error) => error.status === String(HttpStatus.FORBIDDEN));
+
+  if (forbidden.length === 0) {
+    return new UnprocessableEntityException({ errors });
+  }
+
+  return new HttpException(
+    { errors },
+    forbidden.length === errors.length ? HttpStatus.FORBIDDEN : HttpStatus.BAD_REQUEST
+  );
+};
 
 /**
  * `ArgumentMetadata.schema` is NestJS 12 only: `@Body({ schema })` and its siblings attach a Standard Schema to the
@@ -138,19 +160,8 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
     const delegate = new ValidationPipe({
       ...this.baseOptions,
-      exceptionFactory: (validationErrors: ValidationError[] = []): HttpException => {
-        const errors = mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody });
-
-        for (const status of REFUSAL_STATUSES) {
-          const refusals = errors.filter((error) => error.status === String(status));
-
-          if (refusals.length > 0) {
-            return new HttpException({ errors: refusals }, status);
-          }
-        }
-
-        return new UnprocessableEntityException({ errors });
-      },
+      exceptionFactory: (validationErrors: ValidationError[] = []): HttpException =>
+        buildException(mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody })),
     });
 
     return delegate.transform(value, metadata);

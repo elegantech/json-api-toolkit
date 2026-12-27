@@ -8,6 +8,7 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | spells a `filter` parameter with a name the specification does not allow | `400` |  |
 | leaves out a filter the route requires | `400`, or `403` | `json-api/REQUIRED_FILTER` |
 | creates a resource and names its `id` | `403` | `json-api/CLIENT_GENERATED_ID` |
+| sets a field the resource serves and clients cannot write | `403` | `json-api/READ_ONLY_FIELD` |
 | addresses a resource that does not exist, or that the caller does not reach | `404` | `EntityNotFound` |
 | has an id in the URL that the key of the resource could never hold | `404` | `json-api/INVALID_RESOURCE_ID` |
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` |
@@ -20,6 +21,8 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | filters with an operator the type of the column does not take | `422` | `IsJsonApiFilter` |
 | filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused) | `422` | The constraint that failed, such as `isInt` |
 | unlinks a relationship the resource cannot exist without | `422` | `json-api/REQUIRED_RELATIONSHIP` |
+
+A document with several problems gets all of them in one answer. When some are a `403` and others a `422`, the answer is a `400` and each error keeps its own `status`. A `409` comes alone.
 
 `source.pointer` names the member at fault in a body, and `source.parameter` the one in the query or the path.
 
@@ -48,6 +51,7 @@ expect(response.body).toHaveJsonApiErrors([
 | `json-api/REQUIRED_FILTER` | `400`, or `403` | A collection is queried without a filter the route requires. |
 | `json-api/CLIENT_GENERATED_ID` | `403` | A document that creates a resource names its `id`. |
 | `json-api/INVALID_RESOURCE_ID` | `404` | The id in the URL is not one the resource could have, such as `/articles/undefined`. |
+| `json-api/READ_ONLY_FIELD` | `403` | A document sets a field the resource serves and clients cannot write. |
 | `json-api/RELATED_RESOURCE_NOT_FOUND` | `404` | A write links to a resource that does not exist. |
 | `json-api/RESOURCE_ID_MISMATCH` | `409` | An update carries an `id` that is not the one of its resource. |
 | `json-api/REQUIRED_RELATIONSHIP` | `422` | A `PATCH` unlinks a relationship the resource requires. |
