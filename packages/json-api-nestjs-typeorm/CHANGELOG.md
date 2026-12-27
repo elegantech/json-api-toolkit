@@ -1,5 +1,21 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.5.3
+
+### Bug Fixes
+
+- Stop answering `500` to an id in the URL that an integer key could never hold. `/articles/first` and, on PostgreSQL and CockroachDB, `/articles/99999999999999` now answer `404` without running a query, in every operation of `CrudServiceBase`. An id is digits with an optional sign, as in a document, so spellings PostgreSQL converts, such as `+1` or `0x1`, answer `404` too. `assertResolvableId` checks the same, and takes the `EntityManager` as an optional third argument to know the size of the column. ([`a9be993`](https://github.com/elegantech/json-api-toolkit/commit/a9be99395c10d830bae6847a3f069826da3362c0))
+
+  The code of these errors is `json-api/INVALID_RESOURCE_ID`, and the `detail` gives the reason, so a client can tell an id it built wrong, such as `undefined`, from a resource that does not exist. A malformed id of a `uuid` key, which already answered `404` with the code `EntityNotFound`, has the new code too.
+
+- Stop ignoring the resources that do not exist in a one-to-many relationship. Naming one got a successful answer and linked nothing, and updating the resource or replacing the relationship also unlinked the members it had. Creating a resource, updating it and adding or replacing the members of the relationship now answer `404` with the code `json-api/RELATED_RESOURCE_NOT_FOUND`, as in a many-to-many, and nothing changes. The same goes for a one-to-one whose foreign key is on the other side. ([`0774a10`](https://github.com/elegantech/json-api-toolkit/commit/0774a104dcf83192494d633324a639d6a6d7f772))
+
+  Creating a resource that links to a missing one through a relation with `cascade` answers that `404` too. It used to insert the missing resource, with the id the client sent.
+
+  Both checks cost a query for each such relationship the document names.
+
+- Stop answering `500` to a relationship with an integer id too large for the key of its resource, such as `{ "type": "tags", "id": "99999999999999" }`. Creating a resource, updating it and adding or replacing the members of a to-many relationship now answer `404` with the code `json-api/RELATED_RESOURCE_NOT_FOUND`, as for any other resource that does not exist. A `DELETE` to a to-many relationship takes such a member as already missing and succeeds. ([`c85cf8e`](https://github.com/elegantech/json-api-toolkit/commit/c85cf8e194ebf3f08158830c31133453437dde06))
+
 ## 0.5.2
 
 ### Bug Fixes
