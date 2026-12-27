@@ -48,12 +48,23 @@ export class JsonApiModuleValidationPipe extends JsonApiValidationPipe {
   }
 
   /**
+   * Any of the registered pipes decides for all: the first one would drop what the next has to refuse.
+   */
+  protected override shouldRefuseUnknownMembers(): boolean {
+    return this.#registered().some((pipe) => pipe.refusesUnknownMembers);
+  }
+
+  #registered(): JsonApiModuleValidationPipe[] {
+    const registered = JsonApiModuleValidationPipe.registeredIn(this.#applicationConfig);
+
+    return registered.length > 0 ? registered : [this];
+  }
+
+  /**
    * Only the first of the registered pipes reads the filter.
    */
   #readFilter(value: unknown, { type, metatype }: ArgumentMetadata): unknown {
-    const registered = JsonApiModuleValidationPipe.registeredIn(this.#applicationConfig);
-
-    const pipes = registered.length > 0 ? registered : [this];
+    const pipes = this.#registered();
 
     if (pipes[0] !== this || type !== 'query' || metatype === undefined || !hasJsonApiFilter(metatype)) {
       return value;

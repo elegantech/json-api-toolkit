@@ -12,6 +12,7 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | addresses a resource that does not exist, or that the caller does not reach | `404` | `EntityNotFound` |
 | has an id in the URL that the key of the resource could never hold | `404` | `json-api/INVALID_RESOURCE_ID` |
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` |
+| links to a resource by its `lid` alone | `422` | `json-api/UNSUPPORTED_LOCAL_ID` |
 | uses a method the path is not served under | `405` |  |
 | has an `Accept` that rules out JSON:API | `406` |  |
 | carries a document of another `type` | `409` | `MatchesResourceType` |
@@ -53,6 +54,7 @@ expect(response.body).toHaveJsonApiErrors([
 | `json-api/READ_ONLY_FIELD` | `403` | A document sets a field the resource serves and clients cannot write. |
 | `json-api/RELATED_RESOURCE_NOT_FOUND` | `404` | A write links to a resource that does not exist. |
 | `json-api/RESOURCE_ID_MISMATCH` | `409` | An update carries an `id` that is not the one of its resource. |
+| `json-api/UNSUPPORTED_LOCAL_ID` | `422` | A relationship names a resource by its `lid`, without its `id`. |
 | `json-api/REQUIRED_RELATIONSHIP` | `422` | A `PATCH` unlinks a relationship the resource requires. |
 
 ## Your own codes

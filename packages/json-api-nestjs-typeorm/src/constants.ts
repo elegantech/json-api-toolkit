@@ -24,6 +24,8 @@ export const JSON_API_RESOURCE_FIELD_METADATA = 'jsonapi.resourceField' as const
 
 export const JSON_API_PRODUCES_METADATA = 'jsonapi.produces' as const;
 
+export const JSON_API_OBJECT_METADATA = 'jsonapi.object' as const;
+
 /**
  * The name `@IsJsonApiFilter()` registers its constraint under, which tells the DTOs that declare a `filter`.
  */

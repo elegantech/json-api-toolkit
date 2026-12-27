@@ -78,6 +78,25 @@ describe('JsonApiModule', () => {
     expect(await statusFromModule([JsonApiModule.forRoot(options)])).toBe('400');
   });
 
+  // Two modules to Nest, hence two pipes: the one with no options must not drop what the other has to refuse.
+  it('refuses unknown members when forRoot asks for it, also next to the plain import', async () => {
+    const strict = JsonApiModule.forRoot({ validation: { refuseUnknownMembers: true } });
+
+    const body = { data: { type: 'knobs', id: '0192f0c2-0000-7000-8000-000000000001', atributes: {} } };
+
+    for (const imports of [[strict], [JsonApiModule, strict]]) {
+      const moduleRef = await Test.createTestingModule({ imports }).compile();
+
+      await moduleRef.init();
+
+      const [pipe] = globalPipesOf(moduleRef);
+
+      await expect(pipe.transform(body, { type: 'body', metatype: UpdateKnobDto })).rejects.toBeInstanceOf(
+        HttpException
+      );
+    }
+  });
+
   it('registers one global pipe either way, not one per import style', async () => {
     // `forRoot` overrides the options token rather than adding a second set of
     // enhancers; a duplicate APP_PIPE would mean two pipes on every request.

@@ -22,6 +22,7 @@ import type { ClassType, JsonApiResourceMetadata, ResourceClass } from '@elegant
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { Nested, NestedArray } from '#/utils/class-validator-decorators.js';
+import { markJsonApiObject } from '#/utils/json-api-members.js';
 import { INTEGER_ID_PATTERN, type ResourceIdFormat, resolveResourceIdFormat } from '#/utils/resource-id-format.js';
 
 const reflector = new Reflector();
@@ -106,6 +107,21 @@ class ClientGeneratedIdConstraint implements ValidatorConstraintInterface {
 }
 
 /**
+ * A `lid` in an identifier with no `id`. It names a resource created by the same request, and JSON:API leaves optional
+ * to resolve it.
+ */
+@ValidatorConstraint({ name: JSON_API_ERROR_CODES.UNSUPPORTED_LOCAL_ID, async: false })
+class NamesResourceByIdConstraint implements ValidatorConstraintInterface {
+  validate(_value: unknown, { object }: ValidationArguments): boolean {
+    return (object as { id?: unknown }).id !== undefined;
+  }
+
+  defaultMessage(): string {
+    return 'A resource cannot be linked by its lid: name it by its id.';
+  }
+}
+
+/**
  * Any value of a field the resource serves and a write document does not accept.
  */
 @ValidatorConstraint({ name: JSON_API_ERROR_CODES.READ_ONLY_FIELD, async: false })
@@ -156,16 +172,14 @@ export const RELATIONSHIP_MEMBERS: readonly string[] = ['meta', 'links'];
 /**
  * What a resource object may carry beside `attributes` / `relationships`.
  */
-export const RESOURCE_OBJECT_MEMBERS: readonly string[] = ['meta', 'links'];
+export const RESOURCE_OBJECT_MEMBERS: readonly string[] = ['meta', 'links', 'lid'];
 
 /**
  * What a **write** document may carry beside `data`.
  *
- * Deliberately **not** the same list as the `DOCUMENT_MEMBERS` inside `@elegantech/json-api-core`'s
- * `json-api-pointer.ts`: that one includes `included`, because an error may name it, while a request document must
- * never carry it. Do not cross-import one for the other.
+ * `included` has no use in a request: the resources it holds are not written.
  */
-export const DOCUMENT_MEMBERS: readonly string[] = ['meta', 'links', 'jsonapi'];
+export const DOCUMENT_MEMBERS: readonly string[] = ['meta', 'links', 'jsonapi', 'included'];
 
 /**
  * Declares members JSON:API allows on a kind of object but this layer neither reads nor validates. Declaring them is
@@ -390,6 +404,12 @@ export function buildJsonApiResourceIdentifierDtoClass<TEntity extends object>(
 
   allowJsonApiMembers(ResourceIdentifierDto.prototype, ['meta']);
 
+  ValidateIf((_object: unknown, value: unknown) => value !== undefined)(ResourceIdentifierDto.prototype, 'lid');
+
+  Validate(NamesResourceByIdConstraint)(ResourceIdentifierDto.prototype, 'lid');
+
+  markJsonApiObject(ResourceIdentifierDto);
+
   setClassName(ResourceIdentifierDto, `${entityClass.name}IdentifierDto`);
 
   return ResourceIdentifierDto;
@@ -407,6 +427,8 @@ export function buildToManyRelationshipDtoClass<TDto extends JsonApiResourceIden
   }
 
   allowJsonApiMembers(ToManyRelationshipDto.prototype, RELATIONSHIP_MEMBERS);
+
+  markJsonApiObject(ToManyRelationshipDto, { data: IdentifierDtoClass });
 
   setClassName(ToManyRelationshipDto, `${IdentifierDtoClass.name}ToManyRelationshipDto`);
 
@@ -432,6 +454,8 @@ export function buildToOneRelationshipDtoClass<TDto extends JsonApiResourceIdent
 
     allowJsonApiMembers(RequiredToOneRelationshipDto.prototype, RELATIONSHIP_MEMBERS);
 
+    markJsonApiObject(RequiredToOneRelationshipDto, { data: IdentifierDtoClass });
+
     setClassName(RequiredToOneRelationshipDto, `${IdentifierDtoClass.name}RequiredToOneRelationshipDto`);
 
     return RequiredToOneRelationshipDto;
@@ -444,6 +468,8 @@ export function buildToOneRelationshipDtoClass<TDto extends JsonApiResourceIdent
   }
 
   allowJsonApiMembers(ToOneRelationshipDto.prototype, RELATIONSHIP_MEMBERS);
+
+  markJsonApiObject(ToOneRelationshipDto, { data: IdentifierDtoClass });
 
   setClassName(ToOneRelationshipDto, `${IdentifierDtoClass.name}ToOneRelationshipDto`);
 

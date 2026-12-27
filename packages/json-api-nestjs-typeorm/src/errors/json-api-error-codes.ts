@@ -41,6 +41,12 @@ export const JSON_API_ERROR_CODES = {
   READ_ONLY_FIELD: 'json-api/READ_ONLY_FIELD',
 
   /**
+   * A relationship that names a resource only by its `lid` (`422`): resolving the ones the same request creates is
+   * optional in JSON:API, and not supported. `source.pointer` is the `lid`.
+   */
+  UNSUPPORTED_LOCAL_ID: 'json-api/UNSUPPORTED_LOCAL_ID',
+
+  /**
    * A write that links to a resource that does not exist (`404`), one error for each; `source.pointer` is the `id` that
    * names it.
    */

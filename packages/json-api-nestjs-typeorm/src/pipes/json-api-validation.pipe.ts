@@ -23,6 +23,7 @@ import {
   mapToJsonApiErrors,
   type ValidationLocation,
 } from '#/utils/json-api-errors-mapper.js';
+import { dropIgnoredMembers, isJsonApiDocument } from '#/utils/json-api-members.js';
 
 export interface IJsonApiValidationOptions extends ValidationPipeOptions {
   /**
@@ -49,6 +50,17 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
    * Set it to `false` to receive a plain object instead.
    */
   transform?: boolean;
+
+  /**
+   * Whether a member JSON:API does not define is refused with a `422`, as `atributes` for `attributes` is. **Defaults
+   * to `false`**, because [a server must ignore it](https://jsonapi.org/format/1.1/#document-structure): the request
+   * goes on without it, and an update that misspells `attributes` answers `200` and changes nothing.
+   *
+   * Turn it on where a client is being developed, to catch such mistakes. An application does not conform to JSON:API
+   * while it is on. It is about the documents this package generates; what `attributes` and `relationships` name is
+   * checked either way, and the @-members are ignored either way.
+   */
+  refuseUnknownMembers?: boolean;
 }
 
 const PRIMITIVE_METATYPES = new Set<unknown>([String, Boolean, Number, Array, Object]);
@@ -95,6 +107,11 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
   private readonly transformStandardSchemaOutput: boolean;
 
+  /**
+   * See {@link IJsonApiValidationOptions.refuseUnknownMembers}.
+   */
+  readonly refusesUnknownMembers: boolean;
+
   // Stateless; instantiated locally because the pipe is also `new`-ed at the
   // param level (no DI), so it cannot rely on an injected Reflector.
   private readonly reflector = new Reflector();
@@ -106,14 +123,15 @@ export class JsonApiValidationPipe extends ValidationPipe {
   // included, so `{ provide: APP_PIPE, useClass: JsonApiValidationPipe }` would
   // otherwise fail to resolve argument 0 under NestJS 12.
   constructor(@Optional() options: IJsonApiValidationOptions = {}) {
-    const { errorStatus, ...validationPipeOptions } = options;
+    const { errorStatus, refuseUnknownMembers, ...validationPipeOptions } = options;
 
     const merged: ValidationPipeOptions = {
       whitelist: true,
       // A member the document does not declare is refused, not dropped: a write
       // that silently ignores half the body answers `200` and reads as saved.
       // What the spec allows but this layer ignores (`meta`, `links`, `jsonapi`)
-      // is declared per object — see `allowJsonApiMembers`.
+      // is declared per object — see `allowJsonApiMembers` —, and what the spec
+      // does not define is dropped first — see `dropIgnoredMembers`.
       forbidNonWhitelisted: true,
       forbidUnknownValues: false,
       validationError: { target: false, value: true },
@@ -134,6 +152,8 @@ export class JsonApiValidationPipe extends ValidationPipe {
     this.jsonApiStatus = errorStatus ?? HttpStatus.UNPROCESSABLE_ENTITY;
 
     this.baseOptions = merged;
+
+    this.refusesUnknownMembers = refuseUnknownMembers ?? false;
 
     // Both branches default to handing the handler what validation produced:
     // the DTO instance for a class, the schema's output for a Standard Schema.
@@ -156,7 +176,11 @@ export class JsonApiValidationPipe extends ValidationPipe {
       return super.transform(value, metadata);
     }
 
-    const rawBody = this.isRawBodyMetatype(metadata);
+    const isDocument = isJsonApiDocument(metadata.metatype);
+
+    // Every member of a generated document is declared where the request has it,
+    // so its path is already the pointer, as in a raw body.
+    const rawBody = this.isRawBodyMetatype(metadata) || isDocument;
 
     const delegate = new ValidationPipe({
       ...this.baseOptions,
@@ -164,7 +188,15 @@ export class JsonApiValidationPipe extends ValidationPipe {
         buildException(mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody })),
     });
 
-    return delegate.transform(value, metadata);
+    const body = isDocument
+      ? dropIgnoredMembers(value, metadata.metatype, { keepUnknown: this.shouldRefuseUnknownMembers() })
+      : value;
+
+    return delegate.transform(body, metadata);
+  }
+
+  protected shouldRefuseUnknownMembers(): boolean {
+    return this.refusesUnknownMembers;
   }
 
   /**

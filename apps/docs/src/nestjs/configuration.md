@@ -13,13 +13,13 @@ JsonApiModule.forRoot({
 
 | Option | What it configures |
 | --- | --- |
-| `validation` | The global validation pipe: `errorStatus`, `transform` and any other `ValidationPipeOptions` on top. |
+| `validation` | The global validation pipe: `errorStatus`, `transform`, `refuseUnknownMembers` and any other `ValidationPipeOptions` on top. |
 | `negotiation` | How routes read `Accept`: see [Content negotiation](/nestjs/content-negotiation#relaxing-accept). |
 | `legacyFilterNames` | Also accepts the `filter` names of earlier versions: see [Filtering](/nestjs/filtering#moving-from-the-names-of-earlier-versions). |
 
 ## `validation`
 
-Two of its options are easy to misread.
+Three of its options need an explanation.
 
 ### `errorStatus`
 
@@ -34,6 +34,21 @@ Decides whether the handler receives what validation produced: the DTO instance,
 - It defaults to `true`, so `instanceof` holds and the methods of the DTO can be called.
 - Set it to `false` for a plain object.
 - It does **not** decide whether values are converted: `@Type(() => Number)` applies either way, so `page[size]=10` arrives as the number `10` even with it off.
+
+### `refuseUnknownMembers`
+
+Answers `422` to a member JSON:API does not define, such as `atributes` for `attributes`, with its place in `source.pointer`. By default [it is ignored](/nestjs/writing-resources#members-that-are-ignored), as the specification asks.
+
+```ts
+JsonApiModule.forRoot({
+  validation: {
+    refuseUnknownMembers: process.env.NODE_ENV !== 'production',
+  },
+});
+```
+
+- It is meant for the development of a client. An application does not conform to JSON:API while it is on.
+- The members JSON:API does define are accepted either way: the @-members, a `lid`, an `included`.
 
 ## Import it once, at the root
 
