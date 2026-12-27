@@ -148,7 +148,7 @@ A document that links to a resource that does not exist answers `404`, and `Crud
 
 The service looks up the resources the document names and refuses the ones that are missing. It does so only after a violation, never before the write: a write that succeeds costs no query, and a check made before it could be outdated by the time it runs. It does not match the name of the constraint against TypeORM's metadata either: that names a relationship, not which member of a to-many is missing, and only while the schema keeps the names TypeORM generates.
 
-The lookup runs once the write has rolled back. The relationship methods open no transaction, so inside one the application opened there is nothing to roll back to, the lookup fails and the violation surfaces as it is.
+The lookup runs once the write has rolled back. `addToManyRelationship` is a single statement and opens no transaction, so inside one the application opened there is nothing to roll back to, the lookup fails and the violation surfaces as it is. The other writes that link resources open their own, which is a savepoint there. `replaceToManyRelationship` needs it in any case: it removes members before it adds the new ones, and a refusal must leave the relationship as it was.
 
 ## Members that are already linked
 

@@ -405,7 +405,9 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
 
     await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
-      this.syncToManyRelationship(this.entityManager, id, relationshipName, requestedIds)
+      this.entityManager.transaction((manager) =>
+        this.syncToManyRelationship(manager, id, relationshipName, requestedIds)
+      )
     );
   }
 
