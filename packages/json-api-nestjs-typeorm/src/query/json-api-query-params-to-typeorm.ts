@@ -1,10 +1,10 @@
 import { HttpStatus } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { isUUID } from 'class-validator';
 import {
   ArrayContains,
   ArrayOverlap,
   Between,
+  type EntityManager,
   type FindManyOptions,
   type FindOneOptions,
   type FindOptionsOrder,
@@ -34,12 +34,7 @@ import {
   type JsonApiSingleQueryParamsDto,
 } from '#/dto/json-api-query-params.dto.js';
 import { getEntityColumnKeys } from '#/entity/entity-introspection.js';
-import {
-  getArrayColumnSet,
-  getColumnTypeMap,
-  getRelationTargetMap,
-  isUuidColumnType,
-} from '#/entity/entity-metadata.js';
+import { getArrayColumnSet, getColumnTypeMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import {
@@ -51,6 +46,15 @@ import {
 
 import { andColumnConditions } from './and-column-conditions.js';
 import { type FilterValue, toFilterValue } from './filter-value.js';
+import {
+  findArrayDefect,
+  findFilterValueDefect,
+  findIsNullDefect,
+  findTextDefect,
+  type IFilterColumn,
+  type IFilterValueDefect,
+  takesPatterns,
+} from './find-filter-value-defect.js';
 import { scopeWhere } from './scope-where.js';
 
 const reflector = new Reflector();
@@ -165,101 +169,8 @@ const addCondition = (target: Record<string, unknown>, path: string[], condition
   }
 };
 
-const invalidUuidError = (path: string[], operator: string | undefined, value: unknown): IJsonApiError => ({
-  status: '422',
-  code: 'isUuid',
-  title: 'Validation failed',
-  detail: 'Invalid UUID in filter parameter.',
-  source: { parameter: formatFilterParameter(path, operator) },
-  meta: { value },
-});
-
-const collectUuidErrors = (rawValue: unknown, path: string[], isUuidColumn: boolean, errors: IJsonApiError[]): void => {
-  if (!isUuidColumn) {
-    return;
-  }
-
-  if (!isPlainObject(rawValue) || !isOperatorObject(rawValue)) {
-    if (rawValue === null || rawValue === undefined) {
-      return;
-    }
-
-    if (typeof rawValue !== 'string' || !isUUID(rawValue)) {
-      errors.push(invalidUuidError(path, undefined, rawValue));
-    }
-
-    return;
-  }
-
-  for (const [operator, value] of Object.entries(rawValue)) {
-    if (operator === '$isnull') {
-      continue;
-    }
-
-    const candidates =
-      operator === '$in' || operator === '$between' || operator === '$arrayContains' || operator === '$arrayOverlap'
-        ? ensureArray(value)
-        : [value];
-
-    for (const candidate of candidates) {
-      if (candidate === null || candidate === undefined) {
-        continue;
-      }
-
-      if (typeof candidate !== 'string' || !isUUID(candidate)) {
-        errors.push(invalidUuidError(path, operator, candidate));
-      }
-    }
-  }
-};
-
-/**
- * Walks the filter tree (including nested relations and `$or` groups) and collects errors for malformed UUID values, so
- * invalid input becomes a 422 instead of a Postgres `22P02` 500 at query time.
- */
-const validateFilterUuidValues = (
-  node: unknown,
-  entityClass: ClassType<object>,
-  path: string[],
-  errors: IJsonApiError[]
-): void => {
-  if (!isPlainObject(node)) {
-    return;
-  }
-
-  const columnTypes = getColumnTypeMap(entityClass);
-
-  const relations = getRelationTargetMap(entityClass);
-
-  for (const [key, value] of Object.entries(node)) {
-    if (key === '$or') {
-      const groups = Array.isArray(value) ? value : isPlainObject(value) ? Object.values(value) : [];
-
-      for (const group of groups) {
-        validateFilterUuidValues(group, entityClass, path, errors);
-      }
-
-      continue;
-    }
-
-    if (key.startsWith('$')) {
-      continue;
-    }
-
-    const relationTarget = relations.get(key);
-
-    if (relationTarget && isPlainObject(value) && !isOperatorObject(value)) {
-      validateFilterUuidValues(value, relationTarget, [...path, key], errors);
-
-      continue;
-    }
-
-    collectUuidErrors(value, [...path, key], isUuidColumnType(columnTypes.get(key)), errors);
-  }
-};
-
 type FieldPathResolution =
-  | { kind: 'column'; type: unknown; isArray: boolean; propertyName: string }
+  | ({ kind: 'column' } & IFilterColumn)
   | { kind: 'relation'; target: ClassType<object>; propertyName: string }
   | { kind: 'unknown'; badSegment: string; depth: number }
   | { kind: 'refused'; badSegment: string; depth: number };
@@ -304,6 +215,7 @@ const resolveFieldPath = (
       if (columnTypes.has(segment)) {
         return {
           kind: 'column',
+          entityClass: cursor,
           type: columnTypes.get(segment),
           isArray: getArrayColumnSet(cursor).has(segment),
           propertyName: segment,
@@ -337,6 +249,21 @@ const OPERATORS_INVALID_ON_JSONB = new Set<string>(['$like', '$ilike', '$gt', '$
 
 // `@>` / `&&` only exist for Postgres array columns (`array: true`).
 const ARRAY_ONLY_OPERATORS = new Set<string>(['$arrayContains', '$arrayOverlap']);
+
+/**
+ * The operators that look for a pattern, which only text has.
+ */
+const PATTERN_OPERATORS = new Set<string>(['$like', '$ilike']);
+
+/**
+ * The operators whose value is text whatever the column is.
+ */
+const TEXT_OPERATORS = new Set<string>([...PATTERN_OPERATORS, ...JSONB_ONLY_OPERATORS]);
+
+/**
+ * The operators whose value is a list.
+ */
+const LIST_OPERATORS = new Set<string>([...ARRAY_ONLY_OPERATORS, '$in', '$between']);
 
 const isJsonbColumnType = (type: unknown): boolean => typeof type === 'string' && type.toLowerCase() === 'jsonb';
 
@@ -396,15 +323,68 @@ const operatorTypeError = (path: string[], operator: string, detail: string): IJ
   source: { parameter: formatFilterParameter(path, operator) },
 });
 
+const valueError = (
+  path: string[],
+  operator: string | undefined,
+  value: string,
+  { code, reason }: IFilterValueDefect
+): IJsonApiError => ({
+  status: '422',
+  code,
+  title: 'Validation failed',
+  detail: `Value '${value}' is not valid: ${reason}.`,
+  source: { parameter: formatFilterParameter(path, operator) },
+  meta: { value },
+});
+
+/**
+ * The errors of the values one condition compares `column` with. A `null` of a filter built in code is left for TypeORM
+ * to report.
+ */
+const findValueErrors = (
+  path: string[],
+  operator: string | undefined,
+  raw: unknown,
+  column: IFilterColumn,
+  manager: EntityManager | undefined
+): IJsonApiError[] => {
+  if (raw === null || raw === undefined) {
+    return [];
+  }
+
+  const values = LIST_OPERATORS.has(operator ?? '') ? ensureArray(raw) : [String(raw)];
+
+  const findDefect = (value: string): IFilterValueDefect | undefined => {
+    if (operator === '$isnull') {
+      return findIsNullDefect(value);
+    }
+
+    if (TEXT_OPERATORS.has(operator ?? '')) {
+      return undefined;
+    }
+
+    return column.isArray && !ARRAY_ONLY_OPERATORS.has(operator ?? '')
+      ? findArrayDefect(value, column, manager)
+      : findFilterValueDefect(value, column, manager);
+  };
+
+  return values.flatMap((value) => {
+    const defect = findTextDefect(value) ?? findDefect(value);
+
+    return defect ? [valueError(path, operator, value, defect)] : [];
+  });
+};
+
 /**
  * Walks the filter tree validating (1) every field / relation path exists on the resource **and is `filterable`** —
  * else a 400, mirroring `?include` —, (2) a relation carries a nested object of the related resource's fields, never a
  * value or an operator of its own — else a 400 too —, (3) a column carries a value or a group of known operators, never
- * a nested object — else a 400 as well — and (4) each operator suits its column type — else a 422 (`$valueInAnyKey*`
- * needs a jsonb column; LIKE / comparison operators cannot apply to one). Without this an unknown field or a scalar on
- * a relation hit TypeORM as an `EntityPropertyNotFoundError` 500, an object on a column reached the database serialized
- * as a parameter, and a jsonb/operator mismatch failed there too. The 400 (shape) and 422 (operator/type) errors are
- * collected separately so the caller throws the right status.
+ * a nested object — else a 400 as well —, (4) each operator suits its column type — else a 422 (`$valueInAnyKey*` needs
+ * a jsonb column, LIKE a text one; comparison operators cannot apply to jsonb) — and (5) the column can hold each value
+ * — else a 422 too. Without this an unknown field or a scalar on a relation hit TypeORM as an
+ * `EntityPropertyNotFoundError` 500, an object on a column reached the database serialized as a parameter, and a
+ * mismatch of the operator or the value failed there too. The 400 (shape) and 422 (operator/type) errors are collected
+ * separately so the caller throws the right status.
  *
  * Rules (2) and (3) together make the dialect total: every filter value is a scalar, a group of known operators, or an
  * error — nothing reaches the database whose meaning could not be stated here.
@@ -417,7 +397,8 @@ const validateFilterFields = (
   entityClass: ClassType<object>,
   basePath: string[],
   fieldErrors: IJsonApiError[],
-  typeErrors: IJsonApiError[]
+  typeErrors: IJsonApiError[],
+  manager: EntityManager | undefined
 ): void => {
   if (!isPlainObject(node)) {
     return;
@@ -428,7 +409,7 @@ const validateFilterFields = (
       const groups = Array.isArray(value) ? value : isPlainObject(value) ? Object.values(value) : [];
 
       for (const group of groups) {
-        validateFilterFields(group, entityClass, basePath, fieldErrors, typeErrors);
+        validateFilterFields(group, entityClass, basePath, fieldErrors, typeErrors, manager);
       }
 
       continue;
@@ -463,7 +444,7 @@ const validateFilterFields = (
         continue;
       }
 
-      validateFilterFields(value, resolution.target, fullPath, fieldErrors, typeErrors);
+      validateFilterFields(value, resolution.target, fullPath, fieldErrors, typeErrors, manager);
 
       continue;
     }
@@ -477,7 +458,7 @@ const validateFilterFields = (
 
       const isJsonb = isJsonbColumnType(resolution.type);
 
-      for (const operator of Object.keys(value)) {
+      for (const [operator, raw] of Object.entries(value)) {
         if (JSONB_ONLY_OPERATORS.has(operator) && !isJsonb) {
           typeErrors.push(
             operatorTypeError(fullPath, operator, `Operator "${operator.slice(1)}" requires a jsonb column.`)
@@ -494,9 +475,19 @@ const validateFilterFields = (
           typeErrors.push(
             operatorTypeError(fullPath, operator, `Operator "${operator.slice(1)}" requires an array column.`)
           );
+        } else if (PATTERN_OPERATORS.has(operator) && !takesPatterns(resolution)) {
+          typeErrors.push(
+            operatorTypeError(fullPath, operator, `Operator "${operator.slice(1)}" requires a text column.`)
+          );
+        } else {
+          typeErrors.push(...findValueErrors(fullPath, operator, raw, resolution, manager));
         }
       }
+
+      continue;
     }
+
+    typeErrors.push(...findValueErrors(fullPath, undefined, value, resolution, manager));
   }
 };
 
@@ -564,16 +555,19 @@ const expandGroup = (
  *
  * Errors name each parameter as a URL spells it (`filter[relation.field][op]`), wherever the filter came from.
  *
+ * @param manager Tells how large a number each column can hold. Without it only its digits are checked.
+ *
  * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, one it declares
  *   `filterable: false` (`hidden` alone does **not** refuse it — the axes are independent), a value or operator placed
  *   directly on a relation instead of nesting a field of it, or an object under a column that is not a group of known
  *   operators.
- * @throws JsonApiHttpException 422 when an operator is incompatible with its column type, or a UUID column filter
- *   carries a malformed value.
+ * @throws JsonApiHttpException 422 when an operator is incompatible with its column type, or a value is not one the
+ *   column can hold.
  */
 export function buildWhere<TEntity extends object>(
   filter: Record<string, unknown> | undefined,
-  entityClass: ClassType<TEntity>
+  entityClass: ClassType<TEntity>,
+  manager?: EntityManager
 ): FindOptionsWhere<TEntity>[] {
   if (!filter) {
     return [{}];
@@ -583,20 +577,14 @@ export function buildWhere<TEntity extends object>(
 
   const typeErrors: IJsonApiError[] = [];
 
-  validateFilterFields(filter, entityClass, [], fieldErrors, typeErrors);
+  validateFilterFields(filter, entityClass, [], fieldErrors, typeErrors, manager);
 
   if (fieldErrors.length > 0) {
     throw new JsonApiHttpException(fieldErrors, HttpStatus.BAD_REQUEST);
   }
 
-  const uuidErrors: IJsonApiError[] = [];
-
-  validateFilterUuidValues(filter, entityClass, [], uuidErrors);
-
-  const unprocessableErrors = [...typeErrors, ...uuidErrors];
-
-  if (unprocessableErrors.length > 0) {
-    throw new JsonApiHttpException(unprocessableErrors, HttpStatus.UNPROCESSABLE_ENTITY);
+  if (typeErrors.length > 0) {
+    throw new JsonApiHttpException(typeErrors, HttpStatus.UNPROCESSABLE_ENTITY);
   }
 
   const { $or, ...base } = filter;
@@ -835,13 +823,14 @@ export function buildSelect<TEntity extends object>(
 
 /**
  * Builds the full TypeORM `FindManyOptions` from JSON:API collection query params: filter → where, sort → order,
- * include → relations, fields → select, page → skip/take.
+ * include → relations, fields → select, page → skip/take. `manager` is the one of {@link buildWhere}.
  */
 export function buildFindManyOptions<TEntity extends object>(
   entityClass: ClassType<TEntity>,
-  queryParameters: JsonApiQueryParamsDto
+  queryParameters: JsonApiQueryParamsDto,
+  manager?: EntityManager
 ): FindManyOptions<TEntity> {
-  const where = buildWhere(queryParameters.filter, entityClass);
+  const where = buildWhere(queryParameters.filter, entityClass, manager);
 
   const order = buildOrder(entityClass, queryParameters.sort);
 
@@ -892,9 +881,10 @@ export function buildFindManyOptions<TEntity extends object>(
  */
 export function buildFindOneOptions<TEntity extends object>(
   entityClass: ClassType<TEntity>,
-  queryParameters: JsonApiSingleQueryParamsDto
+  queryParameters: JsonApiSingleQueryParamsDto,
+  manager?: EntityManager
 ): FindOneOptions<TEntity> {
-  const where = buildWhere(queryParameters.filter, entityClass);
+  const where = buildWhere(queryParameters.filter, entityClass, manager);
 
   const relations = buildRelations(entityClass, queryParameters.include);
 

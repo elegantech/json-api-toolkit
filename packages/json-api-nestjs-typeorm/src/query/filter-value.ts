@@ -27,6 +27,8 @@ const toNumber = (value: string): number | string => {
  *
  * A `null` that is not text comes from a filter built in code. It stays, so TypeORM reports it: `$isnull` is what
  * matches a field with no value.
+ *
+ * `findFilterValueDefect` goes first, so the text is one the column can hold.
  */
 export const toFilterValue = (value: unknown, type: unknown): FilterValue => {
   if (value === null) {
@@ -36,11 +38,11 @@ export const toFilterValue = (value: unknown, type: unknown): FilterValue => {
   const text = String(value);
 
   if (isNumericColumnType(type)) {
-    return text === 'null' ? null : toNumber(text);
+    return toNumber(text);
   }
 
   if (isBooleanColumnType(type)) {
-    return text === 'null' ? null : (BOOLEANS.get(text) ?? text);
+    return BOOLEANS.get(text) ?? text;
   }
 
   return text;

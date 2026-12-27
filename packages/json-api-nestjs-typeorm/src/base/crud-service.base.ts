@@ -201,7 +201,11 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       effectiveParams.filter = filter;
     }
 
-    const findOptions: FindManyOptions<TEntity> = buildFindManyOptions(this.entityClass, effectiveParams);
+    const findOptions: FindManyOptions<TEntity> = buildFindManyOptions(
+      this.entityClass,
+      effectiveParams,
+      this.entityManager
+    );
 
     const scope = andScopes(this.collectionScope(), this.callerScope(options));
 
@@ -238,7 +242,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
       effectiveParams.filter = filter;
     }
 
-    const findOptions = buildFindOneOptions(this.entityClass, effectiveParams);
+    const findOptions = buildFindOneOptions(this.entityClass, effectiveParams, this.entityManager);
 
     if (withDeleted && this.supportsSoftDelete()) {
       findOptions.withDeleted = true;

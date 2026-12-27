@@ -147,6 +147,30 @@ export const isNumericColumnType = (type: unknown): boolean =>
 export const isBooleanColumnType = (type: unknown): boolean =>
   type === Boolean || (typeof type === 'string' && ['bool', 'boolean'].includes(type.toLowerCase()));
 
+const DATE_COLUMN_TYPES = new Set([
+  'date',
+  'datetime',
+  'datetime2',
+  'timestamp',
+  'timestamp with time zone',
+  'timestamp without time zone',
+  'timestamptz',
+]);
+
+/**
+ * True when a TypeORM column type denotes a date, with its time or without it.
+ */
+export const isDateColumnType = (type: unknown): boolean =>
+  type === Date || (typeof type === 'string' && DATE_COLUMN_TYPES.has(type.toLowerCase()));
+
+const TIME_COLUMN_TYPES = new Set(['time', 'time with time zone', 'time without time zone', 'timetz']);
+
+/**
+ * True when a TypeORM column type denotes a time with no date.
+ */
+export const isTimeColumnType = (type: unknown): boolean =>
+  typeof type === 'string' && TIME_COLUMN_TYPES.has(type.toLowerCase());
+
 /**
  * Property names of the entity's Postgres array columns (`array: true`).
  */
