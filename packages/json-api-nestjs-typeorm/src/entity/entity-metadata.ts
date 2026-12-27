@@ -122,6 +122,31 @@ const INTEGER_COLUMN_TYPES = new Set([
 export const isIntegerColumnType = (type: unknown): boolean =>
   type === Number || (typeof type === 'string' && INTEGER_COLUMN_TYPES.has(type.toLowerCase()));
 
+const DECIMAL_COLUMN_TYPES = new Set([
+  'dec',
+  'decimal',
+  'double',
+  'double precision',
+  'fixed',
+  'float',
+  'float4',
+  'float8',
+  'numeric',
+  'real',
+]);
+
+/**
+ * True when a TypeORM column type denotes a number, an integer or not.
+ */
+export const isNumericColumnType = (type: unknown): boolean =>
+  isIntegerColumnType(type) || (typeof type === 'string' && DECIMAL_COLUMN_TYPES.has(type.toLowerCase()));
+
+/**
+ * True when a TypeORM column type denotes a boolean column.
+ */
+export const isBooleanColumnType = (type: unknown): boolean =>
+  type === Boolean || (typeof type === 'string' && ['bool', 'boolean'].includes(type.toLowerCase()));
+
 /**
  * Property names of the entity's Postgres array columns (`array: true`).
  */
