@@ -63,6 +63,7 @@ The create, update and to-many relationship methods of `CrudServiceBase` answer 
 
 - A relationship whose column has no such constraint is not checked.
 - Neither is a one-to-many, whose foreign key is on the other side.
+- An integer id too large for the key of its resource is refused in any relationship, those two included.
 - A foreign key that fails while every resource the document names exists is still a `500`: the application wrote the wrong id, not the client.
 
 ## Requiring a relationship

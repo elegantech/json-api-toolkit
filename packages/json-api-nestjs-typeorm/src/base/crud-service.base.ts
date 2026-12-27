@@ -20,6 +20,7 @@ import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { buildFindManyOptions, buildFindOneOptions } from '#/query/json-api-query-params-to-typeorm.js';
 import { andScopes, type RowScope, scopeWhere } from '#/query/scope-where.js';
 import { assertResolvableId } from '#/utils/assert-resolvable-id.js';
+import { findIdDefect } from '#/utils/find-id-defect.js';
 import {
   buildMeta,
   type ClassType,
@@ -35,7 +36,7 @@ import {
 import {
   findMissingReferences,
   type IRelatedReference,
-  isForeignKeyViolation,
+  isRefusedLink,
   isRelationshipLinkage,
   linkageReferences,
   relationshipsReferences,
@@ -438,9 +439,12 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     await this.ensureEntityExistsOrThrow(id);
 
-    this.getToManyRelationshipMetadataOrThrow(relationshipName);
+    const { relationTarget } = this.getToManyRelationshipMetadataOrThrow(relationshipName);
 
-    const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
+    // An id the key could not hold is not linked, so there is nothing to remove; the database would refuse the query.
+    const requestedIds = this.ensureRelationshipIdentifiers(identifiers).filter(
+      (memberId) => findIdDefect(relationTarget, memberId, this.entityManager) === undefined
+    );
 
     await this.entityManager
       .createQueryBuilder()
@@ -451,10 +455,10 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
   /**
    * Runs a write that links to `references`, the resources the document names, and answers `404` when the database
-   * refuses it because one of them does not exist.
+   * refuses it because one of them does not exist, or has an id its key could not hold.
    *
-   * They are looked up only then, so a write that succeeds costs no extra query. A foreign key that fails while all of
-   * them exist is not the client's doing (a hook wrote a wrong id, say): it stays the server error it is.
+   * They are looked up only then, so a write that succeeds costs no extra query. A query that fails while all of them
+   * exist is not the client's doing (a hook wrote a wrong id, say): it stays the server error it is.
    */
   private async writeLinking<TResult>(
     references: readonly IRelatedReference[],
@@ -463,7 +467,7 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
     try {
       return await write();
     } catch (error) {
-      if (!isForeignKeyViolation(error)) {
+      if (!isRefusedLink(error, this.entityManager, this.entityClass, references)) {
         throw error;
       }
 
