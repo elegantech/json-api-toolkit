@@ -1,4 +1,5 @@
 import type { EntityManager, EntityMetadata } from 'typeorm';
+import type { RelationMetadata } from 'typeorm/metadata/RelationMetadata.js';
 
 import type { ClassType, IJsonApiResourceRelationshipData } from '@elegantech/json-api-core';
 
@@ -73,16 +74,30 @@ export const isForeignKeyViolation = (error: unknown): boolean => {
   );
 };
 
-/**
- * The entity on the other side of a relationship.
- */
-const findRelatedEntity = (
+const findRelation = (
   manager: EntityManager,
   entityClass: ClassType<object>,
   relationshipName: string
-): EntityMetadata | undefined =>
-  manager.connection.getMetadata(entityClass).relations.find((relation) => relation.propertyName === relationshipName)
-    ?.inverseEntityMetadata;
+): RelationMetadata | undefined =>
+  manager.connection.getMetadata(entityClass).relations.find((relation) => relation.propertyName === relationshipName);
+
+/**
+ * The ones of `references` that the database would not refuse if they did not exist:
+ *
+ * - Those whose own row holds the foreign key: the members of a one-to-many, and a one-to-one seen from the side that
+ *   does not own it. Linking them updates that row, and an update that matches none is not an error.
+ * - Those of a relation that cascades inserts, where TypeORM creates the missing resource when it saves a new entity.
+ */
+export const uncheckedReferences = (
+  manager: EntityManager,
+  entityClass: ClassType<object>,
+  references: readonly IRelatedReference[]
+): IRelatedReference[] =>
+  references.filter(({ relationshipName }) => {
+    const relation = findRelation(manager, entityClass, relationshipName);
+
+    return relation !== undefined && (relation.isOneToMany || relation.isOneToOneNotOwner || relation.isCascadeInsert);
+  });
 
 /**
  * Whether the key of `related` could hold `id`. The database refuses a query with one it could not, instead of finding
@@ -105,7 +120,8 @@ export const isRefusedLink = (
   isForeignKeyViolation(error) ||
   (isFailedQuery(error) &&
     references.some(
-      ({ relationshipName, id }) => !canHoldId(manager, findRelatedEntity(manager, entityClass, relationshipName), id)
+      ({ relationshipName, id }) =>
+        !canHoldId(manager, findRelation(manager, entityClass, relationshipName)?.inverseEntityMetadata, id)
     ));
 
 /**
@@ -120,7 +136,7 @@ export const findMissingReferences = async (
   const missing: IRelatedReference[] = [];
 
   for (const [relationshipName, named] of Map.groupBy(references, (reference) => reference.relationshipName)) {
-    const target = findRelatedEntity(manager, entityClass, relationshipName);
+    const target = findRelation(manager, entityClass, relationshipName)?.inverseEntityMetadata;
 
     const key = target?.primaryColumns[0]?.propertyName;
 

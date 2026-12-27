@@ -148,6 +148,13 @@ A document that links to a resource that does not exist answers `404`, and `Crud
 
 The service looks up the resources the document names and refuses the ones that are missing. It does so only after a violation, never before the write: a write that succeeds costs no query, and a check made before it could be outdated by the time it runs. It does not match the name of the constraint against TypeORM's metadata either: that names a relationship, not which member of a to-many is missing, and only while the schema keeps the names TypeORM generates.
 
+Some links are never refused, and those are looked up before the write (`ensureLinkableOrThrow`), at the cost of a query for each such relationship the document names:
+
+- **The foreign key is in the row of the related resource**, as in a one-to-many or a one-to-one seen from the side that does not own it. Linking one that does not exist updates no row, which is not an error. The number of rows matched would save the query, but when a resource is created it is `save()` that links its members, and it does not tell that number.
+- **The relation cascades inserts.** When a resource is created, TypeORM inserts the missing one too, with the id the client sent.
+
+An outdated check does no harm to the first ones: a member deleted after it ends up as if it had been deleted after the write.
+
 An integer id too large for the key of its resource gets the same `404`, although it fails before any foreign key is checked, as a value out of range. The ids the document names decide it (`isRefusedLink`), not the SQLSTATE: an attribute out of range has the same one, and that failure stays a `500`.
 
 The lookup runs once the write has rolled back. `addToManyRelationship` is a single statement and opens no transaction, so inside one the application opened there is nothing to roll back to, the lookup fails and the violation surfaces as it is. The other writes that link resources open their own, which is a savepoint there. `replaceToManyRelationship` needs it in any case: it removes members before it adds the new ones, and a refusal must leave the relationship as it was.

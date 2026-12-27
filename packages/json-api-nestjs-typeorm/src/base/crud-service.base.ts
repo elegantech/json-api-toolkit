@@ -40,10 +40,29 @@ import {
   isRelationshipLinkage,
   linkageReferences,
   relationshipsReferences,
+  uncheckedReferences,
 } from './related-resources.js';
 import { linkToManyMembers } from './to-many-members.js';
 
 const reflector = new Reflector();
+
+/**
+ * The `404` of a document that links to resources that do not exist, with one error for each.
+ */
+const buildMissingReferencesError = (
+  missing: readonly IRelatedReference[],
+  options?: { cause: unknown }
+): JsonApiHttpException =>
+  new JsonApiHttpException(
+    missing.map(({ relationshipName, id, pointer }) => ({
+      status: String(HttpStatus.NOT_FOUND),
+      code: JSON_API_ERROR_CODES.RELATED_RESOURCE_NOT_FOUND,
+      detail: `Relationship "${relationshipName}" names a resource that does not exist: '${id}'.`,
+      source: { pointer },
+    })),
+    HttpStatus.NOT_FOUND,
+    options
+  );
 
 export interface IServiceOperationOptions {
   queryParams?: JsonApiQueryParamsDto | JsonApiSingleQueryParamsDto;
@@ -255,8 +274,12 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   ): Promise<TEntity> {
     this.ensureNoClientIdOrThrow(body);
 
-    const result = await this.writeLinking(relationshipsReferences(body.data.relationships), () =>
+    const references = relationshipsReferences(body.data.relationships);
+
+    const result = await this.writeLinking(references, () =>
       this.entityManager.transaction(async (manager) => {
+        await this.ensureLinkableOrThrow(manager, references);
+
         const associations = this.collectAssociations(body.data.relationships);
 
         const attributes: Record<string, unknown> = body.data.attributes ? { ...body.data.attributes } : {};
@@ -295,9 +318,13 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const where = this.scopedWhere(id, options);
 
-    const saved = await this.writeLinking(relationshipsReferences(body.data.relationships), () =>
+    const references = relationshipsReferences(body.data.relationships);
+
+    const saved = await this.writeLinking(references, () =>
       this.entityManager.transaction(async (manager) => {
         const entity = await manager.findOneByOrFail(this.entityClass, where);
+
+        await this.ensureLinkableOrThrow(manager, references);
 
         if (body.data.attributes) {
           for (const [key, value] of Object.entries(body.data.attributes)) {
@@ -405,7 +432,11 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
 
-    await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
+    const references = linkageReferences(relationshipName, identifiers, '/data');
+
+    await this.ensureLinkableOrThrow(this.entityManager, references);
+
+    await this.writeLinking(references, () =>
       this.entityManager.transaction((manager) =>
         this.syncToManyRelationship(manager, id, relationshipName, requestedIds)
       )
@@ -425,9 +456,11 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
 
     const requestedIds = this.ensureRelationshipIdentifiers(identifiers);
 
-    await this.writeLinking(linkageReferences(relationshipName, identifiers, '/data'), () =>
-      linkToManyMembers(this.entityManager, relation, id, requestedIds)
-    );
+    const references = linkageReferences(relationshipName, identifiers, '/data');
+
+    await this.ensureLinkableOrThrow(this.entityManager, references);
+
+    await this.writeLinking(references, () => linkToManyMembers(this.entityManager, relation, id, requestedIds));
   }
 
   async removeToManyRelationship(
@@ -479,16 +512,23 @@ export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
         throw error;
       }
 
-      throw new JsonApiHttpException(
-        missing.map(({ relationshipName, id, pointer }) => ({
-          status: String(HttpStatus.NOT_FOUND),
-          code: JSON_API_ERROR_CODES.RELATED_RESOURCE_NOT_FOUND,
-          detail: `Relationship "${relationshipName}" names a resource that does not exist: '${id}'.`,
-          source: { pointer },
-        })),
-        HttpStatus.NOT_FOUND,
-        { cause: error }
-      );
+      throw buildMissingReferencesError(missing, { cause: error });
+    }
+  }
+
+  /**
+   * Answers `404` when one of the {@link uncheckedReferences} does not exist: the write would succeed without it, so it
+   * cannot be left to the database as in {@link writeLinking}. Costs a query for each such relationship the document
+   * names, and none for the rest.
+   */
+  private async ensureLinkableOrThrow(manager: EntityManager, references: readonly IRelatedReference[]): Promise<void> {
+    const unchecked = uncheckedReferences(manager, this.entityClass, references);
+
+    const missing = await findMissingReferences(manager, this.entityClass, unchecked);
+
+    if (missing.length > 0) {
+      // Again with every reference, so the answer names all the missing ones at once.
+      throw buildMissingReferencesError(await findMissingReferences(manager, this.entityClass, references));
     }
   }
 

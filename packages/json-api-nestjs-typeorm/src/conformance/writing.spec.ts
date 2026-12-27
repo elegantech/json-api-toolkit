@@ -17,6 +17,10 @@ const person = (id: string): object => ({ data: { type: 'people', id } });
 
 const tags = (...tagIds: string[]): { data: object[] } => ({ data: tagIds.map((id) => ({ type: 'tags', id })) });
 
+const comments = (...commentIds: string[]): { data: object[] } => ({
+  data: commentIds.map((id) => ({ type: 'comments', id })),
+});
+
 const create = (members: Record<string, unknown> = {}): object => ({
   data: { type: 'articles', attributes: { title: 'Chamber Music' }, ...members },
 });
@@ -155,6 +159,17 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(404);
 
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/1/id' } }]);
+        });
+
+        it('answers 404 when a one-to-many relationship names one that does not exist (#105)', async () => {
+          const { status, body } = await api.post(
+            '/articles',
+            create({ relationships: { comments: comments('1', MISSING_ID) } })
+          );
+
+          expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/comments/data/1/id' } }]);
         });
 
         it('answers 404 when a relationship names an id too large for the key (#101)', async () => {
@@ -303,6 +318,23 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(404);
 
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/0/id' } }]);
+        });
+
+        it('answers 404 when a one-to-many relationship names one that does not exist (#105)', async () => {
+          const { status, body } = await api.patch(
+            '/articles/1',
+            update({ attributes: { title: 'Changed' }, relationships: { comments: comments(MISSING_ID) } })
+          );
+
+          expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/comments/data/0/id' } }]);
+
+          const article = await readArticle('1', 'comments');
+
+          expect(article.attributes).toMatchObject({ title: 'Ulysses' });
+
+          expect(article.relationships?.comments?.data).toHaveLength(2);
         });
 
         it('answers 404 when a relationship names an id too large for the key (#101)', async () => {
