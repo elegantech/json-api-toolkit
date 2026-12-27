@@ -146,6 +146,18 @@ describe('CrudServiceBase with a related resource that does not exist', () => {
     });
   });
 
+  it('leaves the members of a replacement it refuses there as they were', async () => {
+    await manager.transaction(async (transactional) => {
+      const service = new ArticlesService(transactional);
+
+      const refusal = await rejection(service.replaceToManyRelationship(1, 'tags', [tag('3'), tag(MISSING_ID)]));
+
+      expect((refusal as HttpException).getStatus()).toBe(404);
+
+      await expect(service.fetchToManyRelationship(1, 'tags')).resolves.toEqual({ data: [tag('1'), tag('2')] });
+    });
+  });
+
   // This write has no transaction of its own to roll back to, so nothing can be looked up after it.
   it('reports the violation when it aborted the transaction of the application', async () => {
     const refusal = await rejection(

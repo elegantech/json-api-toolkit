@@ -347,6 +347,14 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/0/id' } }]);
         });
 
+        it('keeps the members of a PATCH it refuses (#96)', async () => {
+          const { status } = await api.patch('/articles/1/relationships/tags', tags('3', MISSING_ID));
+
+          expect(status).toBe(404);
+
+          await expect(readTags('1')).resolves.toEqual(['1', '2']);
+        });
+
         it('answers an error when a member to add does not exist (#44)', async () => {
           const { status, body } = await api.post('/articles/1/relationships/tags', tags(MISSING_ID));
 
