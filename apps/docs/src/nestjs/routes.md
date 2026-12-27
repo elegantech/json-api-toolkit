@@ -30,6 +30,8 @@ DELETE  @JsonApiRemoveToManyRelationship    removeToManyRelationship
 
 Each decorator takes the entity, the name of the relationship and the related entity: `@JsonApiFetchToManyRelationship(Article, 'tags', Tag)`.
 
+`addToManyRelationship` links the members that are missing and leaves the ones already there as they are, so repeating the request succeeds.
+
 ## A controller
 
 `@JsonApiController()` marks the controller, and each handler takes its query and its body through the decorators of the package:

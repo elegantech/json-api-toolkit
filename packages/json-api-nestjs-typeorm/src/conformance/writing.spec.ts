@@ -323,7 +323,7 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           await expect(readTags('1')).resolves.toEqual(['1', '2', '3']);
         });
 
-        it.fails('adds the ones that are missing when others are already there (#45)', async () => {
+        it('adds the ones that are missing when others are already there (#45)', async () => {
           const { status } = await api.post('/articles/1/relationships/tags', tags('1', '3'));
 
           expect(status).toBe(204);

@@ -150,6 +150,12 @@ The service looks up the resources the document names and refuses the ones that 
 
 The lookup runs once the write has rolled back. The relationship methods open no transaction, so inside one the application opened there is nothing to roll back to, the lookup fails and the violation surfaces as it is.
 
+## Members that are already linked
+
+A `POST` to a to-many relationship succeeds when some of its members, or all, are already there. For a many-to-many, `CrudServiceBase` inserts into the junction table with `ON CONFLICT DO NOTHING` (`linkToManyMembers`) instead of asking first which links exist. A comparison misses the links a concurrent request adds, the ones to soft-deleted resources, which TypeORM leaves out of what it loads, and a uuid spelled in upper case.
+
+An update does compare, because it needs to know what to remove, and adds the rest through the same insert.
+
 ## The one injectable seam (`JSON_API_SERVER_ERROR_REPORTER`)
 
 The catch-all filter is the only point that knows both the final status and the structural `EntityNotFoundError → 404` mapping, because Nest runs only the first filter whose `@Catch` matches. That makes it the right place to hand server errors to an application's error tracking — and the wrong place to name a vendor, so the filter takes an `@Optional()` token instead and calls it only on `status >= 500`. With no provider the behaviour is unchanged, which is what keeps the package free of an error-tracking dependency while still offering the seam.
