@@ -1,9 +1,22 @@
 import type { HttpException } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
 
+import {
+  type EntityManager,
+  Entity,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+  OneToMany,
+  OneToOne,
+  PrimaryGeneratedColumn,
+  type Relation,
+} from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IJsonApiRelationships } from '@elegantech/json-api-core';
+
+import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 
 import { isEntityNotFoundError } from '../filters/json-api-entity-not-found-exception.filter.js';
 import {
@@ -49,6 +62,64 @@ const article = (relationships: IJsonApiRelationships) => ({
   data: { type: 'articles', attributes: { title: 'Chamber Music' }, relationships },
 });
 
+// The foreign key of the boxes and the label of a shelf is on the other side.
+@Entity('shelves')
+@JsonApiResource({ resourceType: 'shelves' })
+class Shelf {
+  @PrimaryGeneratedColumn()
+  id?: number;
+
+  @OneToMany(() => Box, (box) => box.shelf, { cascade: true })
+  boxes?: Relation<Box>[];
+
+  @OneToOne(() => Label, (label) => label.shelf)
+  label?: Relation<Label> | null;
+
+  @ManyToMany(() => Sticker, { cascade: true })
+  @JoinTable()
+  stickers?: Relation<Sticker>[];
+}
+
+@Entity('stickers')
+@JsonApiResource({ resourceType: 'stickers' })
+class Sticker {
+  @PrimaryGeneratedColumn()
+  id?: number;
+}
+
+@Entity('boxes')
+@JsonApiResource({ resourceType: 'boxes' })
+class Box {
+  @PrimaryGeneratedColumn()
+  id?: number;
+
+  @ManyToOne(() => Shelf, (shelf) => shelf.boxes)
+  shelf?: Relation<Shelf> | null;
+}
+
+@Entity('labels')
+@JsonApiResource({ resourceType: 'labels' })
+class Label {
+  @PrimaryGeneratedColumn()
+  id?: number;
+
+  @OneToOne(() => Shelf, (shelf) => shelf.label)
+  @JoinColumn()
+  shelf?: Relation<Shelf> | null;
+}
+
+class ShelvesService extends CrudServiceBase<Shelf> {
+  constructor(entityManager: EntityManager) {
+    super(entityManager, Shelf);
+  }
+}
+
+const box = (id: string): { type: string; id: string } => ({ type: 'boxes', id });
+
+const label = (id: string): IJsonApiRelationships[string] => ({ data: { type: 'labels', id } });
+
+const shelf = (relationships: IJsonApiRelationships) => ({ data: { type: 'shelves', relationships } });
+
 const failure = (name: string, driverError: unknown): Error =>
   Object.assign(new Error('Failed'), { name, driverError });
 
@@ -57,6 +128,14 @@ const rejection = async (operation: Promise<unknown>): Promise<unknown> =>
     () => {},
     (error: unknown) => error
   );
+
+const expectMissing = async (operation: Promise<unknown>, pointers: string[]): Promise<void> => {
+  const refusal = (await rejection(operation)) as HttpException;
+
+  expect(refusal.getStatus()).toBe(404);
+
+  expect(refusal.getResponse()).toMatchObject({ errors: pointers.map((pointer) => ({ source: { pointer } })) });
+};
 
 describe('CrudServiceBase with a related resource that does not exist', () => {
   let database: ITestDatabase;
@@ -230,6 +309,114 @@ describe('CrudServiceBase with a related resource that does not exist', () => {
   it('still answers that the resource itself does not exist', async () => {
     const refusal = await rejection(
       new ArticlesService(manager).update(MISSING_ID, article({ author: person(NOBODY) }))
+    );
+
+    expect(isEntityNotFoundError(refusal)).toBe(true);
+  });
+});
+
+describe('CrudServiceBase with a related resource the database would not miss', () => {
+  let database: ITestDatabase;
+
+  let manager: EntityManager;
+
+  const readBoxes = async (): Promise<string[]> => {
+    const { data } = await new ShelvesService(manager).fetchToManyRelationship(1, 'boxes');
+
+    return data.map(({ id }) => id).toSorted();
+  };
+
+  beforeAll(async () => {
+    database = await createTestDatabase([Shelf, Box, Label, Sticker]);
+
+    ({ manager } = database.dataSource);
+  });
+
+  // One shelf, which has the first of two boxes and the only label.
+  beforeEach(async () => {
+    await database.clear();
+
+    await manager.save(Shelf, {});
+
+    await manager.insert(Box, [{ shelf: { id: 1 } }, { shelf: null }]);
+
+    await manager.insert(Label, [{ shelf: { id: 1 } }]);
+  });
+
+  afterAll(() => database.close());
+
+  it('refuses to create a resource that names one, and inserts nothing', async () => {
+    await expectMissing(
+      new ShelvesService(manager).create(
+        shelf({ boxes: { data: [box('2'), box(MISSING_ID)] }, label: label(MISSING_ID) })
+      ),
+      ['/data/relationships/boxes/data/1/id', '/data/relationships/label/data/id']
+    );
+
+    await expect(manager.count(Shelf)).resolves.toBe(1);
+
+    await expect(manager.count(Box)).resolves.toBe(2);
+  });
+
+  it('does not insert the missing resource through a cascade', async () => {
+    const data = [{ type: 'stickers', id: MISSING_ID }];
+
+    await expectMissing(new ShelvesService(manager).create(shelf({ stickers: { data } })), [
+      '/data/relationships/stickers/data/0/id',
+    ]);
+
+    await expect(manager.count(Sticker)).resolves.toBe(0);
+  });
+
+  it('refuses to update a resource that names one, and keeps what was linked', async () => {
+    const service = new ShelvesService(manager);
+
+    const body = shelf({ boxes: { data: [box('2'), box(MISSING_ID)] } });
+
+    await expectMissing(service.update(1, { data: { ...body.data, id: '1' } }), [
+      '/data/relationships/boxes/data/1/id',
+    ]);
+
+    await expect(readBoxes()).resolves.toEqual(['1']);
+  });
+
+  it('refuses a replacement and an addition, and keeps what was linked', async () => {
+    const service = new ShelvesService(manager);
+
+    await expectMissing(service.replaceToManyRelationship(1, 'boxes', [box(MISSING_ID)]), ['/data/0/id']);
+
+    await expectMissing(service.addToManyRelationship(1, 'boxes', [box('2'), box(MISSING_ID)]), ['/data/1/id']);
+
+    await expect(readBoxes()).resolves.toEqual(['1']);
+  });
+
+  it('refuses a one-to-one', async () => {
+    const body = shelf({ label: label(MISSING_ID) });
+
+    await expectMissing(new ShelvesService(manager).update(1, { data: { ...body.data, id: '1' } }), [
+      '/data/relationships/label/data/id',
+    ]);
+
+    await expect(manager.countBy(Label, { shelf: { id: 1 } })).resolves.toBe(1);
+  });
+
+  it('links the ones that exist', async () => {
+    const service = new ShelvesService(manager);
+
+    await service.replaceToManyRelationship(1, 'boxes', [box('2')]);
+
+    await expect(readBoxes()).resolves.toEqual(['2']);
+
+    await service.addToManyRelationship(1, 'boxes', [box('1')]);
+
+    await expect(readBoxes()).resolves.toEqual(['1', '2']);
+  });
+
+  it('still answers first that the resource itself does not exist', async () => {
+    const body = shelf({ boxes: { data: [box(MISSING_ID)] } });
+
+    const refusal = await rejection(
+      new ShelvesService(manager).update(MISSING_ID, { data: { ...body.data, id: MISSING_ID } })
     );
 
     expect(isEntityNotFoundError(refusal)).toBe(true);

@@ -62,8 +62,8 @@ One error for each missing resource, with `source.pointer` at the `id` that name
 The create, update and to-many relationship methods of `CrudServiceBase` answer it when PostgreSQL refuses the write over a foreign key. So:
 
 - A relationship whose column has no such constraint is not checked.
-- Neither is a one-to-many, whose foreign key is on the other side.
-- An integer id too large for the key of its resource is refused in any relationship, those two included.
+- One whose foreign key is on the other side, such as a one-to-many, or whose relation has `cascade`, is looked up before the write, because the database would refuse nothing. It costs a query for each one the document names.
+- An integer id too large for the key of its resource is refused in any relationship, with or without a constraint.
 - A foreign key that fails while every resource the document names exists is still a `500`: the application wrote the wrong id, not the client.
 
 ## Requiring a relationship
