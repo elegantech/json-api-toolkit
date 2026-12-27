@@ -166,6 +166,17 @@ chore: initialize monorepo tooling
 
 The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged` (oxlint → oxfmt → prettier over staged files) and `commit-msg` runs commitlint.
 
+## Issues & pull requests
+
+**A pull request that changes a package should start from an open issue.** Issues are where people look first when something fails, to see whether it is already reported and whether someone is working on it: what is described there is easy to find, and nobody does the same work twice.
+
+- **Look for the issue before starting.** If it exists, comment there that you are working on it. If it does not, open it with the template that fits, describing what is wrong, missing or superfluous.
+- **Any other change can start from one too**, and should when it needs detail that is better laid out apart from the solution, such as a defect of a dependency. Tooling, CI, documentation and these conventions usually go straight to the pull request.
+- **Close the issue from the pull request with a [closing keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)** on a line of its own: `Closes #123`.
+- **The description can then be short**, since the issue already holds the problem: describe what the change does and mention where it departs from the solution the issue proposed or from what it asked for. Without an issue, the description carries the whole why.
+- **A commit message still stands on its own**: a commit travels without the issue and without the description.
+- **A pull request may close several issues**, each on its own line, when it stays small or fixes another one as a side effect. One issue per pull request remains the better shape.
+
 ## Compatibility matrix
 
 The published packages promise more than development runs: Node 24 in `engines` while it happens on the Node pinned in `.node-version`, and Nest 11 as a peer of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, runs the build and the suite on other pairs (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed. The pair development uses is missing — the main `ci` job already covers it as shipped.
