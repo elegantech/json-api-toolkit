@@ -143,14 +143,15 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 
 The body is optional and concise: it gives the why and what the diff does not show, without listing the changes. The detail goes in the docs and in the pull request description.
 
-Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`), `examples` (`examples/`) and `readme` (the `README.md` of the repository), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
+Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`), `examples` (`examples/`), `readme` (the `README.md` of the repository) and `contributing` (this file), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
 **`docs` documents a package, and `chore` is what changes no package and nothing a package says.** That decides the type of every change to the documentation:
 
 - **`docs(<package>)` documents something of that package**: its pages of the site, its README, its JSDoc. The pages a package has in `apps/docs` count as the package's, so a commit that only touches them takes its scope: `docs(core): explain the or groups`.
 - **`chore(docs)` changes the site as a structure**: adding it, its navigation, its theme, a round of broken links. So does a page that belongs to no package.
 - **`chore(readme)` changes the README of the repository**, which is no package's.
-- **`docs(docs)` and `docs(readme)` do not exist**: commitlint refuses the type `docs` under those two scopes.
+- **`chore(contributing)` changes this file**, which is no package's either.
+- **`docs(docs)`, `docs(readme)` and `docs(contributing)` do not exist**: commitlint refuses the type `docs` under those three scopes.
 - **A defect in what a package ships is a `fix`**, also when it is in its documentation: `fix(core): invalid link in the README`.
 
 Tool scopes are each tied to the commit types that fit the tool (see `TOOL_SCOPE_TYPES` in `commitlint.config.ts`): the lint/format tools (`oxlint`, `oxfmt`, `prettier`, `commitlint`, `lint-staged`) go with `chore:`/`style:`, `turbo` goes with `build:`, and `changesets`/`husky`/`portless` with `chore:`. These commits are not part of package releases; they feed the general development changelog.

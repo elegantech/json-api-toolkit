@@ -20,6 +20,7 @@ const SCOPED_PATHS: Readonly<Record<string, readonly string[]>> = {
   tsconfigs: ['packages/@shared/tsconfigs/'],
   docs: ['apps/docs/'],
   readme: ['README.md'],
+  contributing: ['CONTRIBUTING.md'],
   examples: ['examples/'],
   // New package → add here as: <short-name>: ['packages/<dir>/'],
   // New app → add here as: <name>: ['apps/<name>/'],
@@ -45,10 +46,12 @@ const TOOL_SCOPE_TYPES: Readonly<Record<string, readonly string[]>> = {
 };
 
 // Scopes the type `docs` is not for. That type documents a package, under the scope of the package; the site as a
-// structure and the README of the repository change nothing a package says, so they are a `chore`.
+// structure, the README of the repository and the contributing guide change nothing a package says, so they are a
+// `chore`.
 const SCOPE_FORBIDDEN_TYPES: Readonly<Record<string, readonly string[]>> = {
   docs: ['docs'],
   readme: ['docs'],
+  contributing: ['docs'],
 };
 
 const getStagedFiles = (): string[] => {
@@ -103,7 +106,7 @@ const scopeMatchesPath: SyncRule = ({ scope }) => {
 
 // Restricts each tool scope to its allowed commit types, so e.g. `chore(oxlint): …` and
 // `build(turbo): …` pass but `feat(oxlint): …` and `chore(turbo): …` do not. It also refuses
-// the types a scope rules out: `docs(docs): …` and `docs(readme): …`.
+// the types a scope rules out: `docs(docs): …`, `docs(readme): …` and `docs(contributing): …`.
 const scopeAllowedForType: SyncRule = ({ scope, type }) => {
   const forbiddenTypes = scope ? SCOPE_FORBIDDEN_TYPES[scope] : undefined;
 
