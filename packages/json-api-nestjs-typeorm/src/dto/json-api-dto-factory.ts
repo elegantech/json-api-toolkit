@@ -19,6 +19,7 @@ import {
 import { getRelationIdMirrorMap } from '#/entity/entity-metadata.js';
 import { Nested } from '#/utils/class-validator-decorators.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
+import { markJsonApiFields, markJsonApiObject } from '#/utils/json-api-members.js';
 import { getJsonApiResourceMetadata } from '#/utils/json-api-resource-type.js';
 
 import {
@@ -328,6 +329,8 @@ const buildWriteDto = (
 
   allowJsonApiMembers(WriteDto.prototype, DOCUMENT_MEMBERS);
 
+  markJsonApiObject(WriteDto, { data: DataDto });
+
   setClassName(WriteDto, `${nameSeed}Dto`);
 
   (WriteDto as IExtraModelsHost)[JSON_API_EXTRA_MODELS_KEY] = [...extraModels, WriteDto];
@@ -609,6 +612,8 @@ const buildAttributesDto = (
 
     refuseReadOnlyFields(EmptyAttributesDto.prototype, readOnly);
 
+    markJsonApiFields(EmptyAttributesDto);
+
     (EmptyAttributesDto as unknown as Record<string, unknown>)[JSON_API_EMPTY_DTO] = true;
 
     setClassName(EmptyAttributesDto, `${nameSeed}AttributesDto`);
@@ -634,6 +639,8 @@ const buildAttributesDto = (
   }
 
   refuseReadOnlyFields(PickedDto.prototype as object, readOnly);
+
+  markJsonApiFields(PickedDto);
 
   const attributesMetadata: Record<string, IOpenApiPropertyMetadata> = {};
 
@@ -717,6 +724,8 @@ const buildRelationshipsDto = (
 
   const relationshipMetadata: Record<string, IOpenApiPropertyMetadata> = {};
 
+  const relationshipDtos: Record<string, ClassType<object>> = {};
+
   const relations = getEntityRelationsMetadata(entity);
 
   for (const relation of relations) {
@@ -767,6 +776,8 @@ const buildRelationshipsDto = (
       documentation
     );
 
+    relationshipDtos[relation.propertyName] = relationshipDto as ClassType<object>;
+
     relationshipMetadata[relation.propertyName] = {
       required: isRequired,
       type: (): unknown => relationshipDto,
@@ -782,6 +793,8 @@ const buildRelationshipsDto = (
   if (Object.keys(relationshipMetadata).length === 0) {
     (RelationshipsDto as unknown as Record<string, unknown>)[JSON_API_EMPTY_DTO] = true;
   }
+
+  markJsonApiFields(RelationshipsDto, relationshipDtos);
 
   setClassName(RelationshipsDto, `${nameSeed}RelationshipsDto`);
 
@@ -819,6 +832,8 @@ const buildRelationshipsDtoFromMap = (
 
   const relationshipMetadata: Record<string, IOpenApiPropertyMetadata> = {};
 
+  const relationshipDtos: Record<string, ClassType<object>> = {};
+
   for (const [relationKey, relationshipDto] of Object.entries(relationshipsMap)) {
     extraModels.push(relationshipDto);
 
@@ -829,6 +844,8 @@ const buildRelationshipsDtoFromMap = (
       RelationshipsDto.prototype,
       relationKey
     );
+
+    relationshipDtos[relationKey] = relationshipDto;
 
     relationshipMetadata[relationKey] = {
       required: isRequired,
@@ -842,6 +859,8 @@ const buildRelationshipsDtoFromMap = (
   if (Object.keys(relationshipMetadata).length === 0) {
     (RelationshipsDto as unknown as Record<string, unknown>)[JSON_API_EMPTY_DTO] = true;
   }
+
+  markJsonApiFields(RelationshipsDto, relationshipDtos);
 
   setClassName(RelationshipsDto, `${nameSeed}RelationshipsDto`);
 
@@ -933,6 +952,8 @@ const buildDataDto = (
   }
 
   allowJsonApiMembers(DataDto.prototype, RESOURCE_OBJECT_MEMBERS);
+
+  markJsonApiObject(DataDto, { attributes: AttributesDto, relationships: RelationshipsDto });
 
   setClassName(DataDto, `${nameSeed}DataDto`);
 

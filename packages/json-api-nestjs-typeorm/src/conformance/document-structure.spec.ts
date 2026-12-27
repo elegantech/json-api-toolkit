@@ -99,13 +99,13 @@ describe('JSON:API 1.1 conformance: document structure', () => {
           expect(status).toBe(201);
         });
 
-        it.fails('ignores a member of the document it does not know (#47)', async () => {
+        it('ignores a member of the document it does not know (#47)', async () => {
           const { status } = await api.post('/articles', { ...article(), foo: 'bar' });
 
           expect(status).toBe(201);
         });
 
-        it.fails('ignores a member of the resource object it does not know (#47)', async () => {
+        it('ignores a member of the resource object it does not know (#47)', async () => {
           const { status } = await api.post('/articles', article({ foo: 'bar' }));
 
           expect(status).toBe(201);
@@ -132,7 +132,7 @@ describe('JSON:API 1.1 conformance: document structure', () => {
           expect(body.data.relationships.tags.data[0]).toEqual({ type: 'tags', id: '1' });
         });
 
-        it.fails('accepts a lid in a resource to create (#47)', async () => {
+        it('accepts a lid in a resource to create (#47)', async () => {
           const { status } = await api.post('/articles', article({ lid: 'local-1' }));
 
           expect(status).toBe(201);
@@ -184,13 +184,13 @@ describe('JSON:API 1.1 conformance: document structure', () => {
       });
 
       describe('document-member-names-at-members', () => {
-        it.fails('ignores an @-member of the attributes (#47)', async () => {
+        it('ignores an @-member of the attributes (#47)', async () => {
           const { status } = await api.post('/articles', article({}, { '@note': 'imported' }));
 
           expect(status).toBe(201);
         });
 
-        it.fails('ignores an @-member of a relationship (#47)', async () => {
+        it('ignores an @-member of a relationship (#47)', async () => {
           const relationships = { author: { data: { type: 'people', id: ANA }, '@note': 'imported' } };
 
           const { status } = await api.post('/articles', article({ relationships }));

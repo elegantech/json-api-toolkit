@@ -4,22 +4,37 @@ The create document, the update document and the served resource object are gene
 
 | The document… | Answers | `code` | `source.pointer` |
 | --- | --- | --- | --- |
-| has a member it does not declare | `422` | `whitelistValidation` | The member. |
+| names an attribute or a relationship the resource does not have | `422` | `whitelistValidation` | The field. |
 | leaves out `type`, or `id` in an update | `422` |  | `/data/type` or `/data/id` |
 | is of a `type` the endpoint does not serve | `409` | `MatchesResourceType` | `/data/type` |
 | updates a resource with the `id` of another | `409` | `json-api/RESOURCE_ID_MISMATCH` | `/data/id` |
 | creates a resource and names its `id` | `403` | `json-api/CLIENT_GENERATED_ID` | `/data/id` |
 | sets a field the resource serves and clients cannot write | `403` | `json-api/READ_ONLY_FIELD` | The field. |
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` | The `id` that names it. |
+| links to a resource by its `lid` alone | `422` | `json-api/UNSUPPORTED_LOCAL_ID` | The `lid`. |
 | sends `null` for an attribute whose column is `NOT NULL` | `422` |  | The attribute. |
 | leaves out a relationship the document requires | `422` |  | `/data/relationships/<name>` |
 | unlinks a relationship the resource cannot exist without | `422` | `json-api/REQUIRED_RELATIONSHIP` | `/data/relationships/<name>/data` |
 
-## Members the document does not declare
+## Fields the resource does not have
 
 The pipe validates with `forbidNonWhitelisted`, so an attribute or a relationship outside the generated document is **refused, not stripped** from the body behind a `200`. Nothing of such a request is applied.
 
-The exception is what JSON:API permits and this layer ignores. `meta` and `links` on the document, on the resource object and on each relationship, and a top-level `jsonapi`, are accepted and discarded (`allowJsonApiMembers` declares them for each object).
+## Members that are ignored
+
+JSON:API tells a server to go on without the members it does not know, so these change nothing in the answer:
+
+- **The ones JSON:API does not define**, in the document, the resource object, a relationship or an identifier: `{ "data": { … }, "foo": 1 }`. They are dropped before the handler runs.
+- **The [@-members](https://jsonapi.org/format/1.1/#document-member-names-at-members)**, whose name starts with `@`. They are annotations of the client, also among the attributes, where `@note` is not an attribute. The value of an attribute is not touched: an `@type` inside a `jsonb` one is stored.
+- **The ones this package has no use for**: `meta`, `links`, `jsonapi`, `included`, and the `lid` of the resource.
+
+This applies to the generated documents. A class that extends one keeps the members it declares, and a [document written by hand](/nestjs/validation) refuses what it does not.
+
+::: tip
+
+Ignoring a member hides a misspelled one: an update with `atributes` answers `200` and changes nothing. While a client is being developed, [`refuseUnknownMembers`](/nestjs/configuration#refuseunknownmembers) answers it with a `422`.
+
+:::
 
 ## Fields clients cannot write
 
