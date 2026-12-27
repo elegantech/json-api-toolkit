@@ -1,6 +1,8 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, EntityMetadata } from 'typeorm';
 
 import type { ClassType, IJsonApiResourceRelationshipData } from '@elegantech/json-api-core';
+
+import { findIdDefect } from '#/utils/find-id-defect.js';
 
 type RelationshipLinkage = IJsonApiResourceRelationshipData | IJsonApiResourceRelationshipData[] | null;
 
@@ -53,8 +55,11 @@ export const relationshipsReferences = (relationships: Record<string, unknown> |
  * Recognized by its shape and not with `instanceof`, for the reason `isEntityNotFoundError` gives: two copies of
  * `typeorm` may be installed.
  */
+const isFailedQuery = (error: unknown): error is Error & { driverError: unknown } =>
+  error instanceof Error && error.name === 'QueryFailedError' && 'driverError' in error;
+
 export const isForeignKeyViolation = (error: unknown): boolean => {
-  if (!(error instanceof Error) || error.name !== 'QueryFailedError' || !('driverError' in error)) {
+  if (!isFailedQuery(error)) {
     return false;
   }
 
@@ -69,6 +74,41 @@ export const isForeignKeyViolation = (error: unknown): boolean => {
 };
 
 /**
+ * The entity on the other side of a relationship.
+ */
+const findRelatedEntity = (
+  manager: EntityManager,
+  entityClass: ClassType<object>,
+  relationshipName: string
+): EntityMetadata | undefined =>
+  manager.connection.getMetadata(entityClass).relations.find((relation) => relation.propertyName === relationshipName)
+    ?.inverseEntityMetadata;
+
+/**
+ * Whether the key of `related` could hold `id`. The database refuses a query with one it could not, instead of finding
+ * nothing.
+ */
+const canHoldId = (manager: EntityManager, related: EntityMetadata | undefined, id: string): boolean =>
+  typeof related?.target !== 'function' || findIdDefect(related.target as ClassType<object>, id, manager) === undefined;
+
+/**
+ * Whether a write failed for something a missing resource explains: a foreign key, or an id among `references` that the
+ * key of its resource could not hold. The ids decide the second, because an attribute out of range fails with the same
+ * SQLSTATE.
+ */
+export const isRefusedLink = (
+  error: unknown,
+  manager: EntityManager,
+  entityClass: ClassType<object>,
+  references: readonly IRelatedReference[]
+): boolean =>
+  isForeignKeyViolation(error) ||
+  (isFailedQuery(error) &&
+    references.some(
+      ({ relationshipName, id }) => !canHoldId(manager, findRelatedEntity(manager, entityClass, relationshipName), id)
+    ));
+
+/**
  * Which of `references` name a resource that does not exist. A soft-deleted one does: its row satisfies the foreign
  * key.
  */
@@ -77,12 +117,10 @@ export const findMissingReferences = async (
   entityClass: ClassType<object>,
   references: readonly IRelatedReference[]
 ): Promise<IRelatedReference[]> => {
-  const { relations } = manager.connection.getMetadata(entityClass);
-
   const missing: IRelatedReference[] = [];
 
   for (const [relationshipName, named] of Map.groupBy(references, (reference) => reference.relationshipName)) {
-    const target = relations.find((relation) => relation.propertyName === relationshipName)?.inverseEntityMetadata;
+    const target = findRelatedEntity(manager, entityClass, relationshipName);
 
     const key = target?.primaryColumns[0]?.propertyName;
 
@@ -90,12 +128,17 @@ export const findMissingReferences = async (
       continue;
     }
 
-    const rows = await manager
-      .createQueryBuilder(target.target, 'related')
-      .select(`related.${key}`, 'id')
-      .where(`related.${key} IN (:...ids)`, { ids: named.map(({ id }) => id) })
-      .withDeleted()
-      .getRawMany<{ id: unknown }>();
+    const ids = named.map(({ id }) => id).filter((id) => canHoldId(manager, target, id));
+
+    const rows =
+      ids.length === 0
+        ? []
+        : await manager
+            .createQueryBuilder(target.target, 'related')
+            .select(`related.${key}`, 'id')
+            .where(`related.${key} IN (:...ids)`, { ids })
+            .withDeleted()
+            .getRawMany<{ id: unknown }>();
 
     // The database matches a uuid whatever its case, and always answers it in lower case.
     const existing = new Set(rows.map(({ id }) => String(id).toLowerCase()));

@@ -103,6 +103,64 @@ describe('CrudServiceBase with a related resource that does not exist', () => {
     });
   });
 
+  it('reports an id the key cannot hold next to the ones no resource has', async () => {
+    const data = [tag('1'), tag(MISSING_ID), tag('99999999999999')];
+
+    const refusal = (await rejection(
+      new ArticlesService(manager).create(article({ tags: { data } }))
+    )) as HttpException;
+
+    expect(refusal.getStatus()).toBe(404);
+
+    expect(refusal.getResponse()).toMatchObject({
+      errors: [
+        { source: { pointer: '/data/relationships/tags/data/1/id' } },
+        { source: { pointer: '/data/relationships/tags/data/2/id' } },
+      ],
+    });
+  });
+
+  it('reports an id the key cannot hold in a to-one relationship', async () => {
+    const refusal = (await rejection(
+      new PeopleService(manager).update(ANA, {
+        data: {
+          type: 'people',
+          id: ANA,
+          relationships: { avatar: { data: { type: 'images', id: '99999999999999' } } },
+        },
+      })
+    )) as HttpException;
+
+    expect(refusal.getStatus()).toBe(404);
+
+    expect(refusal.getResponse()).toMatchObject({
+      errors: [{ source: { pointer: '/data/relationships/avatar/data/id' } }],
+    });
+  });
+
+  it('reports an id the key cannot hold in a one-to-many, which has no foreign key to violate', async () => {
+    const refusal = (await rejection(
+      new ArticlesService(manager).addToManyRelationship(1, 'comments', [{ type: 'comments', id: '99999999999999' }])
+    )) as HttpException;
+
+    expect(refusal.getStatus()).toBe(404);
+
+    expect(refusal.getResponse()).toMatchObject({ errors: [{ source: { pointer: '/data/0/id' } }] });
+  });
+
+  // PostgreSQL gives both the same SQLSTATE.
+  it('does not take an attribute out of range for a missing resource', async () => {
+    const body = article({ tags: { data: [tag('1')] } });
+
+    const refusal = await rejection(
+      new ArticlesService(manager).create({
+        data: { ...body.data, attributes: { title: 'Chamber Music', views: 99_999_999_999_999 } },
+      })
+    );
+
+    expect(refusal).toMatchObject({ name: 'QueryFailedError', driverError: { code: '22003' } });
+  });
+
   it('keeps the violation as the cause', async () => {
     const refusal = await rejection(new ArticlesService(manager).create(article({ author: person(NOBODY) })));
 

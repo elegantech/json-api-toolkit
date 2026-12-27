@@ -8,6 +8,11 @@ import { adapterUnavailable, HTTP_ADAPTERS } from '../test-support/http-adapters
 
 const MINIMAL = { prefer: 'return=minimal' };
 
+/**
+ * An id larger than an integer key can hold, which the database refuses instead of not finding.
+ */
+const TOO_LARGE_ID = '99999999999999';
+
 const person = (id: string): object => ({ data: { type: 'people', id } });
 
 const tags = (...tagIds: string[]): { data: object[] } => ({ data: tagIds.map((id) => ({ type: 'tags', id })) });
@@ -151,6 +156,17 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
 
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/1/id' } }]);
         });
+
+        it('answers 404 when a relationship names an id too large for the key (#101)', async () => {
+          const { status, body } = await api.post(
+            '/articles',
+            create({ relationships: { tags: tags('1', TOO_LARGE_ID) } })
+          );
+
+          expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/1/id' } }]);
+        });
       });
 
       describe('crud-creating-responses-409', () => {
@@ -288,6 +304,17 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
 
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/0/id' } }]);
         });
+
+        it('answers 404 when a relationship names an id too large for the key (#101)', async () => {
+          const { status, body } = await api.patch(
+            '/articles/1',
+            update({ relationships: { tags: tags(TOO_LARGE_ID) } })
+          );
+
+          expect(status).toBe(404);
+
+          expect(body.errors).toMatchObject([{ source: { pointer: '/data/relationships/tags/data/0/id' } }]);
+        });
       });
 
       describe('crud-updating-responses-409', () => {
@@ -369,6 +396,26 @@ describe('JSON:API 1.1 conformance: creating, updating and deleting', () => {
           expect(status).toBe(404);
 
           expect(body.errors).toMatchObject([{ source: { pointer: '/data/0/id' } }]);
+        });
+
+        it('answers an error when a member to set or add has an id too large for the key (#101)', async () => {
+          for (const method of ['patch', 'post'] as const) {
+            const { status, body } = await api[method]('/articles/1/relationships/tags', tags('3', TOO_LARGE_ID));
+
+            expect(status).toBe(404);
+
+            expect(body.errors).toMatchObject([{ source: { pointer: '/data/1/id' } }]);
+          }
+
+          await expect(readTags('1')).resolves.toEqual(['1', '2']);
+        });
+
+        it('takes a member to remove as missing when its id is too large for the key (#101)', async () => {
+          const { status } = await api.delete('/articles/1/relationships/tags', tags('1', TOO_LARGE_ID));
+
+          expect(status).toBe(204);
+
+          await expect(readTags('1')).resolves.toEqual(['2']);
         });
       });
 
