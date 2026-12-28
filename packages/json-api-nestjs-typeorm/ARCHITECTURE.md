@@ -66,6 +66,16 @@ A path becomes one nested object per name, and `class-transformer`, the validati
 
 Earlier versions dropped those paths without an error, which also bounded a path by the number of entity classes. `MAX_INCLUDE_DEPTH` bounds it now: without it, `parent.parent.parent…` asks for one join per segment. The OpenAPI document lists the paths one level short of that limit (`DOCUMENTED_INCLUDE_DEPTH`), because each level multiplies the entries of every route by the relations of the resources it reaches.
 
+## `included`: what the request names, or what is loaded
+
+`JsonApiInterceptor` builds `included` in one of two ways, and what decides is whether the request has an `include`, even an empty one.
+
+**With `include`, it walks the paths of the request** over the entities, and nothing else: a relation loaded by other means, such as an eager one, keeps its linkage and stays out of `included`. The member is always there, empty or not. TypeORM loads one entity per path for a resource that two paths reach, or that a path returns to among the primary data, and each one carries the relations of its own path alone. So the walk does not stop at a resource it has seen: its resource object takes the relationships of every one of those entities, and the rest of each path goes on from each. Stopping there left out what hung from the second entity, and including it without merging the relationships would break full linkage.
+
+**Without `include`, it walks every loaded relation**, which is how eager relations are included by default. There a resource is walked once, because nothing else stops a graph built by hand that returns to itself.
+
+**A to-one relationship links to `null` only when it was loaded and is empty.** TypeORM sets `null` where a join found no row and leaves the property out where it did not look, and the serializer reads that difference. One that was not loaded and has no foreign key to read is left out of `relationships`.
+
 ## Sparse fieldsets: the serializer decides, the query saves work
 
 A fieldset names attributes and relationships, and it is applied in two places that do not depend on each other.

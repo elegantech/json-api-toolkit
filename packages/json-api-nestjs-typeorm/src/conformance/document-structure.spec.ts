@@ -156,7 +156,7 @@ describe('JSON:API 1.1 conformance: document structure', () => {
           expect(body.data.relationships.tags).toMatchObject({ data: [] });
         });
 
-        it.fails('links an empty to-one relationship to null (#52)', async () => {
+        it('links an empty to-one relationship to null', async () => {
           const { body } = await api.get('/articles/2?include=author');
 
           expect(body.data.relationships).toMatchObject({ author: { data: null } });

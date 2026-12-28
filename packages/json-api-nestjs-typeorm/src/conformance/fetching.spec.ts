@@ -162,25 +162,25 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(identifiers(body.included)).toEqual([`people:${ANA}`, 'images:1']);
         });
 
-        it.fails('has an empty included member when the relationships are empty (#52)', async () => {
+        it('has an empty included member when the relationships are empty', async () => {
           const { body } = await api.get('/articles/2?include=author');
 
           expect(body.included).toEqual([]);
         });
 
-        it.fails('includes nothing when the parameter is empty (#52)', async () => {
+        it('includes nothing when the parameter is empty', async () => {
           const { body } = await api.get('/comments/1?include=');
 
           expect(body.included).toEqual([]);
         });
 
-        it.fails('leaves out a related resource it loaded without being asked (#52)', async () => {
+        it('leaves out a related resource it loaded without being asked', async () => {
           const { body } = await api.get('/articles/1?include=comments');
 
           expect(identifiers(body.included)).toEqual(['comments:1', 'comments:2']);
         });
 
-        it.fails('completes a resource that two paths reach (#52)', async () => {
+        it('completes a resource that two paths reach', async () => {
           const { body } = await api.get('/articles/1?include=author,comments.author.avatar');
 
           expect(identifiers(body.included)).toContain('images:1');

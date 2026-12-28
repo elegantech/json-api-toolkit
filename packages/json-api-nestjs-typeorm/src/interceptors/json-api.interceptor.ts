@@ -54,6 +54,11 @@ import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-t
 type JsonApiRequest = IncomingMessage & { query?: Record<string, unknown> };
 
 /**
+ * The paths of `include` as a tree: `author,comments.author` is `author` and `comments → author`.
+ */
+type IncludeTree = Map<string, IncludeTree>;
+
+/**
  * The bracketed parameter families this package reads. A query parser that nests brackets (`qs`, Express's `extended`)
  * never leaves one of them as a top-level key, so `page[number]` arriving as one means the application set none up.
  */
@@ -229,6 +234,8 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const requestedFields = this.getRequestedFields(request);
 
+    const requestedInclude = this.getRequestedInclude(request);
+
     // Opaque localization context (locale(s) + gender) set upstream by the app;
     // forwarded into class-transformer so localized projections resolve.
     const localization = this.readLocalization(request);
@@ -274,15 +281,17 @@ export class JsonApiInterceptor implements NestInterceptor {
         response.setHeader('content-type', JSON_API_MEDIA_TYPE);
 
         if (isEntityLike(data) && this.hasResourceMetadata(data)) {
-          return of(this.transformSingle(data, url, requestedFields, localization));
+          return of(this.transformSingle(data, url, requestedFields, requestedInclude, localization));
         }
 
         if (isMultipleEntityResource(data)) {
-          return of(this.transformCollection(data.data, data.meta, url, requestedFields, localization));
+          return of(
+            this.transformCollection(data.data, data.meta, url, requestedFields, requestedInclude, localization)
+          );
         }
 
         if (isSingleEntityResource(data)) {
-          const envelope = this.transformSingle(data.data, url, requestedFields, localization);
+          const envelope = this.transformSingle(data.data, url, requestedFields, requestedInclude, localization);
 
           if (data.meta && Object.keys(data.meta).length > 0) {
             envelope.meta = data.meta;
@@ -405,6 +414,48 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
+   * Parses `?include=a,b.c` into a tree; `undefined` when the request has no `include`, which is not the same as an
+   * empty one: a client that sends the parameter gets what it names and nothing else.
+   */
+  private getRequestedInclude(request: JsonApiRequest): IncludeTree | undefined {
+    const query = request.query;
+
+    if (!query || !('include' in query)) {
+      return undefined;
+    }
+
+    const raw = query['include'];
+
+    const tree: IncludeTree = new Map();
+
+    for (const value of Array.isArray(raw) ? raw : [raw]) {
+      if (typeof value !== 'string') {
+        continue;
+      }
+
+      for (const path of value.split(',')) {
+        let branch = tree;
+
+        for (const segment of path.split('.')) {
+          const name = segment.trim();
+
+          if (!name) {
+            continue;
+          }
+
+          const next: IncludeTree = branch.get(name) ?? new Map();
+
+          branch.set(name, next);
+
+          branch = next;
+        }
+      }
+    }
+
+    return tree;
+  }
+
+  /**
    * Restricts the attributes or the relationships of a resource to the sparse fieldset requested for its type.
    */
   private applySparseFields<TValue>(
@@ -474,11 +525,7 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const sparseAttributes = this.applySparseFields(attributes, type, requestedFields);
 
-    // A relationship is a field as much as an attribute is, so the fieldset leaves it out too. What it names decides
-    // nothing about `included`: the specification exempts a relationship left out this way from full linkage.
-    const sparseRelationships = this.keepsUnnamedRelationships()
-      ? relationships
-      : this.applySparseFields(relationships, type, requestedFields);
+    const sparseRelationships = this.applySparseRelationships(relationships, type, requestedFields);
 
     const data: IJsonApiResourceData = {
       type,
@@ -497,78 +544,132 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
-   * Collects the full resource objects for every related entity loaded onto `resource` (depth-first, de-duplicated by
-   * `type:id`) for the top-level `included` array. Only relations that were loaded (via `?include`) are present on the
-   * entity, so this naturally honours the include request.
+   * A relationship is a field as much as an attribute is, so the fieldset leaves it out too. What it names decides
+   * nothing about `included`: the specification exempts a relationship left out this way from full linkage.
    */
-  private collectIncluded(
-    resource: EntityResource,
+  private applySparseRelationships(
+    relationships: IJsonApiRelationships,
+    resourceType: string,
+    requestedFields: Record<string, string[]> | undefined
+  ): IJsonApiRelationships {
+    return this.keepsUnnamedRelationships()
+      ? relationships
+      : this.applySparseFields(relationships, resourceType, requestedFields);
+  }
+
+  /**
+   * Builds every resource object of a document: the primary data, and the related resources that go in `included`.
+   *
+   * With an `include`, `included` follows its paths and nothing else: a relation loaded by other means, such as an
+   * eager one, is not walked. A resource can be reached more than once, by two paths or because a path returns to the
+   * primary data, and each entity loaded for it carries the relations of its own path alone. So its resource object
+   * takes the relationships of all of them, and the rest of each path is walked from every one: otherwise what hangs
+   * from the second would be missing, or included with nothing that links to it.
+   *
+   * Without an `include`, every loaded relation is walked, which serves the eager ones by default. A resource is then
+   * walked once: nothing else stops a graph built by hand that returns to itself.
+   *
+   * `included` is `undefined` when the request has no `include` and nothing was loaded, and an array otherwise: a
+   * client that sends `include` gets the member even when it is empty.
+   */
+  private buildResources(
+    primary: EntityResource[],
     requestedFields: Record<string, string[]> | undefined,
-    visited: Set<string>,
+    requestedInclude: IncludeTree | undefined,
     localization: unknown
-  ): IJsonApiResourceData[] {
+  ): { data: IJsonApiResourceData[]; included: IJsonApiResourceData[] | undefined } {
+    const known = new Map<string, IJsonApiResourceData>();
+
     const included: IJsonApiResourceData[] = [];
 
-    const isReadable = this.readablePropertyCache(resource.constructor as ResourceClass);
+    const data = primary.map((resource) => {
+      const resourceData = this.buildResourceData(resource, requestedFields, localization);
 
-    // By property, not by value: an unreadable relation contributes nothing to the
-    // compound document either. Without this an eagerly loaded hidden relation would
-    // ship its full resource object in `included` while publishing no linkage at all.
-    for (const [property, value] of Object.entries(resource)) {
-      if (!isReadable(property)) {
-        continue;
-      }
+      // The primary data is known from the start, so a relation that links back to it (e.g. `sessions.identity.user`
+      // returning to the root user) is not duplicated in `included` — its linkage already lives on the relationship.
+      known.set(`${resourceData.type}:${resourceData.id}`, resourceData);
 
-      const relatedList = Array.isArray(value) ? value : [value];
+      return resourceData;
+    });
 
-      for (const related of relatedList) {
-        if (!this.isRelationshipValue(related)) {
+    const walk = (resource: EntityResource, paths: IncludeTree | undefined): void => {
+      const isReadable = this.readablePropertyCache(resource.constructor as ResourceClass);
+
+      const record = resource as Record<string, unknown>;
+
+      const branches: Array<[property: string, rest: IncludeTree | undefined]> = paths
+        ? [...paths]
+        : Object.keys(record).map((property) => [property, undefined]);
+
+      for (const [property, rest] of branches) {
+        // By property, not by value: an unreadable relation contributes nothing to the
+        // compound document either. Without this an eagerly loaded hidden relation would
+        // ship its full resource object in `included` while publishing no linkage at all.
+        if (!isReadable(property)) {
           continue;
         }
 
-        const key = `${this.getResourceType(related)}:${String(related.id)}`;
+        const value = record[property];
 
-        if (visited.has(key)) {
-          continue;
+        for (const related of Array.isArray(value) ? value : [value]) {
+          if (!this.isRelationshipValue(related)) {
+            continue;
+          }
+
+          const type = this.getResourceType(related);
+
+          const key = `${type}:${String(related.id)}`;
+
+          const seen = known.get(key);
+
+          if (!seen) {
+            const relatedData = this.buildResourceData(related, requestedFields, localization);
+
+            known.set(key, relatedData);
+
+            included.push(relatedData);
+          } else if (paths) {
+            const relationships = this.applySparseRelationships(
+              this.extractRelationships(related) ?? {},
+              type,
+              requestedFields
+            );
+
+            if (Object.keys(relationships).length > 0) {
+              seen.relationships = { ...relationships, ...seen.relationships };
+            }
+          } else {
+            continue;
+          }
+
+          walk(related, rest);
         }
-
-        visited.add(key);
-
-        included.push(
-          this.buildResourceData(related, requestedFields, localization),
-          ...this.collectIncluded(related, requestedFields, visited, localization)
-        );
       }
+    };
+
+    for (const resource of primary) {
+      walk(resource, requestedInclude);
     }
 
-    return included;
+    return { data, included: requestedInclude || included.length > 0 ? included : undefined };
   }
 
   private transformSingle(
     resource: EntityResource,
     url: string,
     requestedFields: Record<string, string[]> | undefined,
+    requestedInclude: IncludeTree | undefined,
     localization: unknown
   ): IJsonApiSingleResponse {
-    const data = this.buildResourceData(resource, requestedFields, localization);
+    const { data, included } = this.buildResources([resource], requestedFields, requestedInclude, localization);
 
     const response: IJsonApiSingleResponse = {
       jsonapi: { version: JSON_API_VERSION_DEFAULT },
-      data,
+      data: data[0],
       links: { self: url },
     };
 
-    // Seed `visited` with the primary resource so a relation that links back to it
-    // (e.g. `sessions.identity.user` returning to the root user) is not duplicated
-    // in `included` — its linkage already lives on the relationship.
-    const included = this.collectIncluded(
-      resource,
-      requestedFields,
-      new Set<string>([`${data.type}:${data.id}`]),
-      localization
-    );
-
-    if (included.length > 0) {
+    if (included) {
       response.included = included;
     }
 
@@ -580,18 +681,10 @@ export class JsonApiInterceptor implements NestInterceptor {
     meta: Record<string, unknown>,
     url: string,
     requestedFields: Record<string, string[]> | undefined,
+    requestedInclude: IncludeTree | undefined,
     localization: unknown
   ): IJsonApiMultipleResponse {
-    const data = collection.map((item) => this.buildResourceData(item, requestedFields, localization));
-
-    // Seed `visited` with every primary resource so none is duplicated in `included`.
-    const visited = new Set<string>(data.map((item) => `${item.type}:${item.id}`));
-
-    const included: IJsonApiResourceData[] = [];
-
-    for (const item of collection) {
-      included.push(...this.collectIncluded(item, requestedFields, visited, localization));
-    }
+    const { data, included } = this.buildResources(collection, requestedFields, requestedInclude, localization);
 
     const currentPage = typeof meta.currentPage === 'number' ? meta.currentPage : 1;
 
@@ -616,7 +709,7 @@ export class JsonApiInterceptor implements NestInterceptor {
       meta,
     };
 
-    if (included.length > 0) {
+    if (included) {
       response.included = included;
     }
 
@@ -689,6 +782,13 @@ export class JsonApiInterceptor implements NestInterceptor {
 
       if (isEntityLike(value)) {
         relationships[propertyName] = { data: { type: targetType, id: String(value.id) } };
+
+        continue;
+      }
+
+      // Loaded and empty: TypeORM leaves `null` where a join found no row, and nothing where it did not look.
+      if (value === null) {
+        relationships[propertyName] = { data: null };
 
         continue;
       }
