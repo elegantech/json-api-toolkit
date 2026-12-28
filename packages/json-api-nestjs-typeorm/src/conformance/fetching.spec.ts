@@ -186,13 +186,13 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(identifiers(body.included)).toContain('images:1');
         });
 
-        it.fails('follows a path that returns to the type it started from (#51)', async () => {
+        it('follows a path that returns to the type it started from', async () => {
           const { body } = await api.get('/articles/1?include=author.articles');
 
           expect(identifiers(body.included)).toContain('articles:3');
         });
 
-        it.fails('follows a relationship between resources of one type (#51)', async () => {
+        it('follows a relationship between resources of one type', async () => {
           const { body } = await api.get('/categories/2?include=parent');
 
           expect(identifiers(body.included)).toEqual(['categories:1']);
@@ -200,6 +200,14 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
 
         it('answers 400 to a path it cannot identify', async () => {
           const { status, body } = await api.get('/articles/1?include=author.nothing');
+
+          expect(status).toBe(400);
+
+          expect(body.errors).toMatchObject([{ source: { parameter: 'include' } }]);
+        });
+
+        it('answers 400 to a path longer than it supports', async () => {
+          const { status, body } = await api.get('/categories/2?include=parent.parent.parent.parent');
 
           expect(status).toBe(400);
 

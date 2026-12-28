@@ -60,6 +60,12 @@ The decorators pass the class of their pipe and not an instance, so that Nest in
 
 A path becomes one nested object per name, and `class-transformer`, the validation and `buildWhere` recurse through them, so `parseFilterParameters` refuses one of more than 20 names: thousands of them fit in a URL and would overflow the stack.
 
+## Include paths: a length limit, no cycle detection
+
+`buildRelations` loads every path a client writes, also one that returns to a resource type it has been through: `author.articles`, or the `parent` of a category. Such a path leads to other resources, and the document can hold them, because the serializer tells the resources of `included` apart by type and id and has seen the primary data first.
+
+Earlier versions dropped those paths without an error, which also bounded a path by the number of entity classes. `MAX_INCLUDE_DEPTH` bounds it now: without it, `parent.parent.parent…` asks for one join per segment. The OpenAPI document lists the paths one level short of that limit (`DOCUMENTED_INCLUDE_DEPTH`), because each level multiplies the entries of every route by the relations of the resources it reaches.
+
 ## Sparse fieldsets: the serializer decides, the query saves work
 
 A fieldset names attributes and relationships, and it is applied in two places that do not depend on each other.

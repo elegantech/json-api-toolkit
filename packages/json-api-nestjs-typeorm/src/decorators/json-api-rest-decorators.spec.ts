@@ -131,6 +131,21 @@ class AccountController {
   getMany(): void {}
 }
 
+// Its only relationship returns to its own type.
+@JsonApiResource({ resourceType: 'branches' })
+class Branch {
+  @Column('uuid')
+  id?: string;
+
+  @ManyToOne(() => Branch)
+  parent?: Branch;
+}
+
+class BranchController {
+  @JsonApiFetchResourceCollection(Branch)
+  getMany(): void {}
+}
+
 // `@ApiQuery({ isArray: true, enum })` is stored as an array schema whose items
 // carry the enum.
 interface IDocumentedQueryParam {
@@ -140,15 +155,21 @@ interface IDocumentedQueryParam {
   schema?: { items?: { enum?: string[] } };
 }
 
-const accountQueryParam = (name: string): IDocumentedQueryParam | undefined => {
-  const handler = Object.getOwnPropertyDescriptor(AccountController.prototype, 'getMany')?.value as object | undefined;
+const collectionQueryParam = (controller: { prototype: object }, name: string): IDocumentedQueryParam | undefined => {
+  const handler = Object.getOwnPropertyDescriptor(controller.prototype, 'getMany')?.value as object | undefined;
 
   const params = (Reflect.getMetadata('swagger/apiParameters', handler ?? {}) as IDocumentedQueryParam[]) ?? [];
 
   return params.find((param) => param.in === 'query' && param.name === name);
 };
 
+const accountQueryParam = (name: string): IDocumentedQueryParam | undefined =>
+  collectionQueryParam(AccountController, name);
+
 const accountQueryEnum = (name: string): string[] | undefined => accountQueryParam(name)?.schema?.items?.enum;
+
+const branchQueryEnum = (name: string): string[] | undefined =>
+  collectionQueryParam(BranchController, name)?.schema?.items?.enum;
 
 describe('JSON:API route decorators — one access axis per query enum', () => {
   it('offers only `readable` attributes as sparse fields', () => {
@@ -188,6 +209,12 @@ describe('JSON:API route decorators — one access axis per query enum', () => {
 
     // The enum must match what the query layer accepts, or the document advertises a 400.
     expect(includes).not.toContain('shadowVault');
+  });
+
+  it('offers the include paths that return to a resource type', () => {
+    const includes = branchQueryEnum('include');
+
+    expect(includes).toEqual(['parent', 'parent.parent']);
   });
 
   it('documents only `filterable` columns as filter targets, hidden ones included', () => {

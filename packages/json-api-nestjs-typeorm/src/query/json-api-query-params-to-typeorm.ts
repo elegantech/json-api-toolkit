@@ -24,6 +24,7 @@ import {
   Raw,
 } from 'typeorm';
 
+import { MAX_INCLUDE_DEPTH } from '#/constants.js';
 import { JsonApiResource } from '#/decorators/json-api-resource.decorator.js';
 import {
   type FilterOp,
@@ -671,10 +672,13 @@ export function buildOrder<TEntity extends object>(
 /**
  * Converts `?include=author,comments.author` to a TypeORM `relations` tree. Every path must be a relation of the
  * resource (or a nested relation reached by dot-notation) that the resource actually serves — a relation resolving to
- * `readable: false` is refused like an unknown one. Both are rejected with a 400, per the JSON:API spec for unsupported
- * `include`.
+ * `readable: false` is refused like an unknown one — and chain no more than {@link MAX_INCLUDE_DEPTH} relationships.
+ * The others are rejected with a 400, per the JSON:API spec for unsupported `include`.
  *
- * @throws JsonApiHttpException 400 listing every unknown or refused relation path.
+ * A path may return to a resource type it has been through, such as `author.articles` or the `parent` of a category: it
+ * leads to other resources, so it is loaded like any other.
+ *
+ * @throws JsonApiHttpException 400 listing every unknown, refused or too long relation path.
  */
 export function buildRelations<TEntity extends object>(
   entityClass: ClassType<TEntity>,
@@ -686,7 +690,7 @@ export function buildRelations<TEntity extends object>(
 
   const relations: Record<string, unknown> = {};
 
-  const invalidPaths: string[] = [];
+  const refusals: string[] = [];
 
   for (const candidate of include
     .split(',')
@@ -701,13 +705,15 @@ export function buildRelations<TEntity extends object>(
       continue;
     }
 
+    if (parts.length > MAX_INCLUDE_DEPTH) {
+      refusals.push(`"${candidate}" chains more than ${MAX_INCLUDE_DEPTH} relationships.`);
+
+      continue;
+    }
+
     let currentEntity: ClassType<object> = entityClass;
 
-    const visited = new Set<ClassType<object>>([entityClass]);
-
     let valid = true;
-
-    let circular = false;
 
     for (const part of parts) {
       const target = getRelationTargetMap(currentEntity).get(part);
@@ -728,26 +734,12 @@ export function buildRelations<TEntity extends object>(
         break;
       }
 
-      if (visited.has(target)) {
-        circular = true;
-
-        break;
-      }
-
-      visited.add(target);
-
       currentEntity = target;
     }
 
     if (!valid) {
-      invalidPaths.push(candidate);
+      refusals.push(`"${candidate}" is not an includable relation path of this resource.`);
 
-      continue;
-    }
-
-    // A path that loops back to an entity already in the chain (e.g. `sessions.user`,
-    // returning to the root resource) is redundant — ignore it (not an error, not loaded).
-    if (circular) {
       continue;
     }
 
@@ -772,13 +764,13 @@ export function buildRelations<TEntity extends object>(
     }
   }
 
-  if (invalidPaths.length > 0) {
+  if (refusals.length > 0) {
     throw new JsonApiHttpException(
-      invalidPaths.map((path) => ({
+      refusals.map((detail) => ({
         status: '400',
         code: 'badRequest',
         title: 'Invalid include',
-        detail: `"${path}" is not an includable relation path of this resource.`,
+        detail,
         source: { parameter: 'include' },
       })),
       HttpStatus.BAD_REQUEST
