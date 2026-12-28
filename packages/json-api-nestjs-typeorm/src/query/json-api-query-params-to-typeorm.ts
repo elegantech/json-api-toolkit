@@ -33,8 +33,17 @@ import {
   type JsonApiQueryParamsDto,
   type JsonApiSingleQueryParamsDto,
 } from '#/dto/json-api-query-params.dto.js';
-import { getEntityColumnKeys } from '#/entity/entity-introspection.js';
-import { getArrayColumnSet, getColumnTypeMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
+import {
+  getEntityColumnKeys,
+  getEntityRelationIdsMetadata,
+  getEntityRelationsMetadata,
+} from '#/entity/entity-introspection.js';
+import {
+  getArrayColumnSet,
+  getColumnTypeMap,
+  getRelationTargetMap,
+  getToOneLinkageKey,
+} from '#/entity/entity-metadata.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import {
@@ -784,7 +793,8 @@ export function buildRelations<TEntity extends object>(
 }
 
 /**
- * Builds a TypeORM `select` from `?fields[type]=`, always including the id column.
+ * Builds a TypeORM `select` from `?fields[type]=`, always including the id column. A relationship the fieldset names
+ * adds the column its linkage is read from, when it has one: what `include` loads does not depend on this `select`.
  */
 export function buildSelect<TEntity extends object>(
   entityClass: ClassType<TEntity>,
@@ -804,18 +814,43 @@ export function buildSelect<TEntity extends object>(
 
   const columnKeys = new Set<string>(getEntityColumnKeys(entityClass));
 
-  // A requested field with no backing column (a computed attribute, e.g. an
-  // `@AfterLoad` display field) cannot narrow the SQL select — and its source
-  // columns are unknowable here — so load the full row and let the serializer
-  // apply the sparse fieldset over the final attributes.
-  if (requested.some((field) => !columnKeys.has(field))) {
-    return undefined;
-  }
+  const relationTypes = new Map(
+    getEntityRelationsMetadata(entityClass).map(({ propertyName, relationType }) => [propertyName, relationType])
+  );
+
+  const relationIdKeys = new Set(getEntityRelationIdsMetadata(entityClass).map(({ propertyName }) => propertyName));
 
   const select: Record<string, boolean> = { [metadata.idPropertyName]: true };
 
   for (const field of requested) {
-    select[field] = true;
+    if (columnKeys.has(field)) {
+      select[field] = true;
+
+      continue;
+    }
+
+    const relationType = relationTypes.get(field);
+
+    // Neither a column nor a relationship (a computed attribute, e.g. an `@AfterLoad` display field) cannot narrow the
+    // SQL select — and its source columns are unknowable here — so load the full row and let the serializer apply the
+    // sparse fieldset over the final attributes.
+    if (relationType === undefined) {
+      return undefined;
+    }
+
+    // The linkage of a to-many relationship comes from the loaded collection, never from this row.
+    if (relationType === 'one-to-many' || relationType === 'many-to-many') {
+      continue;
+    }
+
+    const linkageKey = getToOneLinkageKey(field);
+
+    if (columnKeys.has(linkageKey)) {
+      select[linkageKey] = true;
+    } else if (relationIdKeys.has(linkageKey)) {
+      // A `@RelationId` with no column of its own cannot be selected by name: only the full row brings its value.
+      return undefined;
+    }
   }
 
   return select as FindOptionsSelect<TEntity>;

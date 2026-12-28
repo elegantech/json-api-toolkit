@@ -127,6 +127,11 @@ export class Category {
 
   @ManyToOne(() => Category)
   parent?: Relation<Category> | null;
+
+  // A foreign key that is a column as well, which a query can select by name.
+  @RelationId('parent')
+  @Column('integer', { nullable: true })
+  parentId?: number | null;
 }
 
 export const CONFORMANCE_ENTITIES = [Image, Person, Tag, Article, Comment, Category];

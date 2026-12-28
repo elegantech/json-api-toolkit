@@ -8,7 +8,7 @@ What a route reads from the query string, with no code per resource. Each parame
 | `sort` | `sort=-createdAt,title` | Orders by one or more fields, descending with `-`. |
 | `page[number]`, `page[size]` | `page[number]=2&page[size]=10` | Pages the collection, 25 resources at a time by default. |
 | `include` | `include=author.profile` | Adds related resources to `included`, with dot paths and cycle detection. |
-| `fields[type]` | `fields[articles]=title` | Sparse fieldsets: only the attributes named. |
+| `fields[type]` | `fields[articles]=title,author` | [Sparse fieldsets](#sparse-fieldsets): only the attributes and relationships named. |
 | `filter[withDeleted]` | `filter[withDeleted]=true` | Also reaches soft-deleted resources. |
 | `forceDelete` | `DELETE /articles/1?forceDelete=true` | Deletes for good a resource that would be soft-deleted. |
 
@@ -89,3 +89,53 @@ const meta = buildOpenEndedPageMeta(
 ```
 
 The document then links `first`, `prev` and `next` (`null` on the last page) and leaves `last` out.
+
+## Sparse fieldsets
+
+`fields[type]` names what a resource of that type carries. A field is [an attribute or a relationship](https://jsonapi.org/format/1.1/#document-resource-object-fields), so a relationship is named like any attribute:
+
+```http
+GET /articles/1?include=author&fields[articles]=title,author
+```
+
+```json
+{
+  "data": {
+    "type": "articles",
+    "id": "1",
+    "attributes": { "title": "Ulysses" },
+    "relationships": {
+      "author": { "data": { "type": "people", "id": "9" } }
+    }
+  },
+  "included": [
+    { "type": "people", "id": "9", "attributes": { "name": "Ana" } }
+  ]
+}
+```
+
+- **A fieldset applies to every resource of its type**, in `data` and in `included`. A type with no fieldset is served whole.
+- **A relationship the fieldset does not name is left out**, even when `include` asks for its resource. `include=author&fields[articles]=title` answers the author in `included`, and nothing in the article that links to it: the specification [makes that exception](https://jsonapi.org/format/1.1/#document-compound-documents) to full linkage.
+- **An empty fieldset leaves the `type` and the `id` alone**: `fields[articles]=`.
+
+### Moving from earlier versions
+
+Earlier versions applied a fieldset to the attributes alone, and served every relationship. A client that reads a relationship now adds its name to the fieldset of that type:
+
+```http
+GET /articles?include=author&fields[articles]=title,author
+```
+
+- **Only the fieldset changes.** `fields[articles]=title` becomes `fields[articles]=title,author`, and the `include` stays as it is: it adds the resource to `included`, not the relationship to the article.
+- **A type with no fieldset needs no change**: it is served whole.
+
+An application with clients already released, which cannot change, keeps serving every relationship in the meantime:
+
+```ts
+import { JsonApiModule } from '@elegantech/json-api-nestjs-typeorm';
+
+JsonApiModule.forRoot({ legacySparseFieldsets: true });
+```
+
+- **It is off by default**, and an application does not conform to JSON:API while it is on. It will be removed in 1.0.
+- **A client that names the relationships it reads is served them either way**, so the clients can change one at a time.

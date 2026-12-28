@@ -238,10 +238,34 @@ describe('JsonApiInterceptor', () => {
   it('applies sparse fieldsets per resource type', async () => {
     const result = (await run(post, '/posts/p1', { fields: { posts: 'title' } })) as IJsonApiSingleResponse;
 
-    expect(result.data.attributes).toEqual({ title: 'Hello' });
+    // The relationship is a field the fieldset does not name, and its resource is included all the same.
+    expect(result.data).toEqual({ type: 'posts', id: 'p1', attributes: { title: 'Hello' } });
 
     // author is not constrained, so its attributes remain
     expect(result.included?.[0].attributes).toEqual({ name: 'Jane' });
+  });
+
+  it('serves the relationships a sparse fieldset names', async () => {
+    const result = (await run(post, '/posts/p1', { fields: { posts: 'author' } })) as IJsonApiSingleResponse;
+
+    expect(result.data).toEqual({
+      type: 'posts',
+      id: 'p1',
+      relationships: { author: { data: { type: 'authors', id: 'a1' } } },
+    });
+  });
+
+  it('serves every relationship under a sparse fieldset with `legacySparseFieldsets`', async () => {
+    interceptor = new JsonApiInterceptor(new Reflector(), { legacySparseFieldsets: true });
+
+    const result = (await run(post, '/posts/p1', { fields: { posts: 'title' } })) as IJsonApiSingleResponse;
+
+    expect(result.data).toEqual({
+      type: 'posts',
+      id: 'p1',
+      attributes: { title: 'Hello' },
+      relationships: { author: { data: { type: 'authors', id: 'a1' } } },
+    });
   });
 
   it('de-duplicates included resources across a collection', async () => {
