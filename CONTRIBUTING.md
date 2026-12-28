@@ -240,7 +240,13 @@ Add cursor pagination helpers.
 
 **Releases.** On every push to `main` the `Changesets` workflow does one of two things. While changesets are pending, it opens or updates the pull request `chore(changesets): apply changesets`, which applies them: it bumps the versions, writes each `CHANGELOG.md` and deletes the changeset files. Once that pull request is merged, it publishes the versions npm does not have yet, tags them (`<package>@<version>`) and creates their GitHub releases. So merging that pull request is what releases: never edit a `version` or a `CHANGELOG.md` by hand.
 
-**Credentials.** The workflow stores no token for npm: each package names it as a trusted publisher on npm, so a package added to the workspace needs a first release published by hand and its own trusted publisher before the workflow can release it. On GitHub it writes the pull request, the tags and the releases as a GitHub App installed on the repository, whose client ID is in the `RELEASE_APP_CLIENT_ID` variable and whose private key is in the `RELEASE_APP_PRIVATE_KEY` secret: GitHub holds back the workflows of a pull request opened with the workflow's own token, and the checks of the version pull request would wait for a manual approval.
+**Release comments.** After publishing, the workflow comments on the pull request of every change in those releases, and on the issues that pull request closes, with a link to each release that carries it and to that version on npm, and gives them the `released` label. `scripts/release-comments.mjs` finds them from the commit each changelog entry links to, so a change without a changeset gets no comment. If the step fails half way, run the script by hand with the packages that were published: it skips whatever already has its comment, and `--dry-run` lists the comments without writing anything.
+
+```sh
+GH_TOKEN=$(gh auth token) node scripts/release-comments.mjs '[{"name":"@elegantech/json-api-core","version":"1.2.3"}]' --dry-run
+```
+
+**Credentials.** The workflow stores no token for npm: each package names it as a trusted publisher on npm, so a package added to the workspace needs a first release published by hand and its own trusted publisher before the workflow can release it. On GitHub it writes the pull request, the tags, the releases and the release comments as a GitHub App installed on the repository with write access to contents, pull requests and issues, whose client ID is in the `RELEASE_APP_CLIENT_ID` variable and whose private key is in the `RELEASE_APP_PRIVATE_KEY` secret: GitHub holds back the workflows of a pull request opened with the workflow's own token, and the checks of the version pull request would wait for a manual approval.
 
 **nub.** Changesets does not support nub yet, which explains two pieces:
 

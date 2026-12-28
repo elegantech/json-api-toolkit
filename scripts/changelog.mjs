@@ -53,7 +53,7 @@ const marker = (key) => `<!-- section:${key} -->`;
  *
  * @returns {string} The `owner/name` of the repository the commit links point to.
  */
-const repositoryFrom = (options) => {
+export const repositoryFrom = (options) => {
   const repo = typeof options === 'object' && options !== null && 'repo' in options ? options.repo : undefined;
 
   if (typeof repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {

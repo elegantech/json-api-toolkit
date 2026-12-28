@@ -55,6 +55,7 @@ jobs:
       # also groups the changelog entries into sections, and Changesets would publish with npm,
       # which ships `workspace:` and `catalog:` specifiers unresolved.
       - name: Version or publish
+        id: changesets
         uses: changesets/action@v2
         with:
           github-token: ${{ steps.app-token.outputs.token }}
@@ -62,3 +63,25 @@ jobs:
           publish-script: nub run release:publish
           commit-message: 'chore(changesets): apply changesets'
           pr-title: 'chore(changesets): apply changesets'
+
+      # A token of its own, asked for only after a publish: the comments and the label write to
+      # issues, which nothing above needs, and they read the pull request of a commit.
+      - name: Create the comments token
+        id: comments-token
+        if: steps.changesets.outputs.published == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      # Tells each pull request the release ships, and the issues it closes, which versions carry
+      # it, and labels them `released`.
+      - name: Comment on what was released
+        if: steps.changesets.outputs.published == 'true'
+        run: nub scripts/release-comments.mjs "$PUBLISHED_PACKAGES"
+        env:
+          GH_TOKEN: ${{ steps.comments-token.outputs.token }}
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.published-packages }}

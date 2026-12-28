@@ -88,8 +88,8 @@ apps/
 └── docs/                     # the documentation site (VitePress), published to GitHub Pages; private, not released
 examples/    # complete applications that consume the packages; the site embeds their files
 docs/        # design notes (see the index below)
-scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), oxlint-plugin.mjs (the lint rules of this repo)
-.github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing), the Docs workflow (builds and publishes the site) and the Nest version map of each leg
+scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), release-comments.mjs (the comment and the `released` label a pull request and its issues get from the release that carries them), oxlint-plugin.mjs (the lint rules of this repo)
+.github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing, release comments), the Docs workflow (builds and publishes the site) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```
 
