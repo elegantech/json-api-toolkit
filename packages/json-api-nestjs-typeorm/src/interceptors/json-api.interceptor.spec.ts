@@ -362,6 +362,58 @@ describe('JsonApiInterceptor', () => {
     expect(result.data.find((item) => item.id === 'p1')?.relationships).toBeUndefined();
   });
 
+  it('includes what the paths of `include` name, and nothing else that is loaded', async () => {
+    const named = (await run(post, '/posts/p1', { include: 'author' })) as IJsonApiSingleResponse;
+
+    expect(named.included?.map((entry) => entry.id)).toEqual(['a1']);
+
+    const empty = (await run(post, '/posts/p1', { include: '' })) as IJsonApiSingleResponse;
+
+    // The author is loaded all the same, so the post still links to it.
+    expect(empty.included).toEqual([]);
+
+    expect(empty.data.relationships).toEqual({ author: { data: { type: 'authors', id: 'a1' } } });
+  });
+
+  it('completes a resource that two paths of `include` reach', async () => {
+    const top = Object.assign(new InterceptorPerson(), { id: 'p0', name: 'Top' });
+
+    // Two entities for one person: only the second was loaded with its own manager.
+    const bare = Object.assign(new InterceptorPerson(), { id: 'p1', name: 'Boss' });
+
+    const whole = Object.assign(new InterceptorPerson(), { id: 'p1', name: 'Boss', manager: top, managerId: 'p0' });
+
+    const payload = {
+      data: [
+        Object.assign(new InterceptorPerson(), { id: 'p2', name: 'First', manager: bare, managerId: 'p1' }),
+        Object.assign(new InterceptorPerson(), { id: 'p3', name: 'Second', manager: whole, managerId: 'p1' }),
+      ],
+      meta: { currentPage: 1, totalPages: 1 },
+    };
+
+    const result = (await run(payload, '/people', { include: 'manager.manager' })) as IJsonApiMultipleResponse;
+
+    expect(result.included).toEqual([
+      {
+        type: 'people',
+        id: 'p1',
+        attributes: { name: 'Boss' },
+        relationships: { manager: { data: { type: 'people', id: 'p0' } } },
+      },
+      { type: 'people', id: 'p0', attributes: { name: 'Top' } },
+    ]);
+  });
+
+  it('links a to-one relationship that is loaded and empty to null', async () => {
+    const orphan = Object.assign(new InterceptorPost(), { id: 'p3', title: 'Orphan', views: 0, author: null });
+
+    const result = (await run(orphan, '/posts/p3', { include: 'author' })) as IJsonApiSingleResponse;
+
+    expect(result.data.relationships).toEqual({ author: { data: null } });
+
+    expect(result.included).toEqual([]);
+  });
+
   // Express's `request.url` already carries the query string: appending `?page[number]=N` to it produced a second `?`
   // and lost every other parameter on the way back.
   it('builds pagination links on the request URL, keeping its other query params', async () => {

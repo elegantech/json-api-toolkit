@@ -7,7 +7,7 @@ What a route reads from the query string, with no code per resource. Each parame
 | `filter[...]` | `filter[author.name][ilike]=jane` | Every operator of the dialect, relation paths and `or` groups. |
 | `sort` | `sort=-createdAt,title` | Orders by one or more fields, descending with `-`. |
 | `page[number]`, `page[size]` | `page[number]=2&page[size]=10` | Pages the collection, 25 resources at a time by default. |
-| `include` | `include=author.profile` | Adds related resources to `included`, with dot paths of up to three relationships. |
+| `include` | `include=author.profile` | [Adds related resources](#including-related-resources) to `included`, with dot paths of up to three relationships. |
 | `fields[type]` | `fields[articles]=title,author` | [Sparse fieldsets](#sparse-fieldsets): only the attributes and relationships named. |
 | `filter[withDeleted]` | `filter[withDeleted]=true` | Also reaches soft-deleted resources. |
 | `forceDelete` | `DELETE /articles/1?forceDelete=true` | Deletes for good a resource that would be soft-deleted. |
@@ -90,6 +90,20 @@ const meta = buildOpenEndedPageMeta(
 ```
 
 The document then links `first`, `prev` and `next` (`null` on the last page) and leaves `last` out.
+
+## Including related resources
+
+`include` names the relationships whose resources come along in `included`:
+
+```http
+GET /articles/1?include=author,comments.author
+```
+
+- **`included` holds what the paths name, and nothing else.** A relation the server loads on its own, such as an eager one, still shows among the `relationships`, and its resource is included only when a path asks for it.
+- **A request that sends `include` always gets the member**, as an empty array when the relationships are empty or the parameter is: `include=`.
+- **A request without `include` gets what the server loads by default**: the eager relations, and whatever the service loaded.
+- **A path may return to a type it has been through**: `author.articles`, or the `parent` of a category.
+- **A to-one relationship that was loaded and is empty links to `null`**, so a client tells it from one that was not asked for.
 
 ## Sparse fieldsets
 
