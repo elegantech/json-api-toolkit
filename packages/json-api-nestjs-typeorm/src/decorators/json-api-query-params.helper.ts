@@ -3,6 +3,7 @@ import { ApiQuery, type ApiQueryOptions } from '@nestjs/swagger';
 
 import type { ClassType, IJsonApiFieldAccess, ResourceClass } from '@elegantech/json-api-core';
 
+import { MAX_INCLUDE_DEPTH } from '#/constants.js';
 import { JsonApiResource, type JsonApiResourceMetadata } from '#/decorators/json-api-resource.decorator.js';
 import { getEntityColumnKeys, isTypeOrmEntityClass } from '#/entity/entity-introspection.js';
 import {
@@ -28,13 +29,12 @@ const csvParam = (name: string, values: string[], description: string, example: 
     ? { name, required: false, isArray: true, enum: values, style: 'form', explode: false, description }
     : { name, required: false, schema: { type: 'string' }, example, description };
 
-const MAX_INCLUDE_DEPTH = 2;
-
 /**
- * Enumerates a resource's include paths (dot-notation) up to {@link MAX_INCLUDE_DEPTH} levels, skipping any path that
- * loops back to an entity already in the chain — so a back-reference such as `sessions.user` (returning to the root
- * resource) is neither listed nor traversed.
+ * How deep the include paths the document lists go. `buildRelations` accepts up to `MAX_INCLUDE_DEPTH`; the list stops
+ * one level short, because each level multiplies its entries by the relations of every resource it reaches.
  */
+const DOCUMENTED_INCLUDE_DEPTH = 2;
+
 /**
  * Whether every segment of a (possibly dotted) include path resolves to a readable relation — the documentation-side
  * mirror of the per-segment check `buildRelations` enforces at request time.
@@ -61,28 +61,29 @@ const isReadableIncludePath = (rootEntity: ClassType<object>, path: string): boo
   return true;
 };
 
+/**
+ * Enumerates a resource's include paths (dot-notation) up to {@link DOCUMENTED_INCLUDE_DEPTH} levels. A path that
+ * returns to a resource type it has been through is listed like any other, as `buildRelations` loads it: the `parent`
+ * of a category, or `author.articles`.
+ */
 const collectIncludePaths = (rootEntity: ClassType<object>): string[] => {
   const paths: string[] = [];
 
-  const walk = (entity: ClassType<object>, prefix: string, visited: Set<ClassType<object>>, depth: number): void => {
-    if (depth > MAX_INCLUDE_DEPTH) {
+  const walk = (entity: ClassType<object>, prefix: string, depth: number): void => {
+    if (depth > DOCUMENTED_INCLUDE_DEPTH) {
       return;
     }
 
     for (const [relationName, target] of getRelationTargetMap(entity)) {
-      if (visited.has(target)) {
-        continue;
-      }
-
       const path = prefix ? `${prefix}.${relationName}` : relationName;
 
       paths.push(path);
 
-      walk(target, path, new Set([...visited, target]), depth + 1);
+      walk(target, path, depth + 1);
     }
   };
 
-  walk(rootEntity, '', new Set([rootEntity]), 1);
+  walk(rootEntity, '', 1);
 
   return paths;
 };
@@ -171,8 +172,8 @@ export const buildJsonApiQueryParamsDecorators = (
       csvParam(
         'include',
         relations,
-        'Relations to include in the top-level `included` document (comma-separated; nested via dot-notation). ' +
-          'An unknown relation is rejected with 400.',
+        'Relations to include in the top-level `included` document (comma-separated; nested via dot-notation, ' +
+          `up to ${MAX_INCLUDE_DEPTH} relationships). An unknown relation or a longer path is rejected with 400.`,
         relations[0] ?? 'relation'
       )
     ),

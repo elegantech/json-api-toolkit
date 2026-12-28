@@ -534,9 +534,27 @@ describe('buildRelations', () => {
     expect(buildRelations(TestPost, 'author.profile')).toEqual({ author: { profile: true } });
   });
 
-  it('ignores an include path that loops back to an entity in the chain', () => {
-    // `parent` returns to the root `nodes` (already in the chain): not loaded, not a 400.
-    expect(buildRelations(TestNode, 'parent')).toBeUndefined();
+  it('follows a path that returns to a type it has been through', () => {
+    expect(buildRelations(TestNode, 'parent')).toEqual({ parent: true });
+
+    expect(buildRelations(TestNode, 'parent.parent.parent')).toEqual({ parent: { parent: { parent: true } } });
+  });
+
+  it('throws a 400 for a path that chains more relationships than it supports', () => {
+    expect.assertions(2);
+
+    try {
+      buildRelations(TestNode, 'parent,parent.parent.parent.parent');
+    } catch (error) {
+      expect(error instanceof HttpException && error.getStatus()).toBe(400);
+
+      expect(errorsOf(error)).toEqual([
+        expect.objectContaining({
+          detail: '"parent.parent.parent.parent" chains more than 3 relationships.',
+          source: { parameter: 'include' },
+        }),
+      ]);
+    }
   });
 
   it('throws a 400 for an unknown relation path', () => {

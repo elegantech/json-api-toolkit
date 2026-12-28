@@ -7,7 +7,7 @@ What a route reads from the query string, with no code per resource. Each parame
 | `filter[...]` | `filter[author.name][ilike]=jane` | Every operator of the dialect, relation paths and `or` groups. |
 | `sort` | `sort=-createdAt,title` | Orders by one or more fields, descending with `-`. |
 | `page[number]`, `page[size]` | `page[number]=2&page[size]=10` | Pages the collection, 25 resources at a time by default. |
-| `include` | `include=author.profile` | Adds related resources to `included`, with dot paths and cycle detection. |
+| `include` | `include=author.profile` | Adds related resources to `included`, with dot paths of up to three relationships. |
 | `fields[type]` | `fields[articles]=title,author` | [Sparse fieldsets](#sparse-fieldsets): only the attributes and relationships named. |
 | `filter[withDeleted]` | `filter[withDeleted]=true` | Also reaches soft-deleted resources. |
 | `forceDelete` | `DELETE /articles/1?forceDelete=true` | Deletes for good a resource that would be soft-deleted. |
@@ -42,6 +42,7 @@ findAll(
 | ----------------------------------------------------------------------------------------- | ------- |
 | names a field or a relation the resource does not have                                    | `400`   |
 | filters or sorts by a field the resource [does not let clients use](/nestjs/field-access) | `400`   |
+| includes a path of more than three relationships, such as `a.b.c.d`                       | `400`   |
 | filters with an operator the type of the column does not take                             | `422`   |
 | filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused)  | `422`   |
 

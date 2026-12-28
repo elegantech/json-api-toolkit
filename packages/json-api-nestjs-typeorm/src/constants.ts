@@ -27,6 +27,12 @@ export const JSON_API_PRODUCES_METADATA = 'jsonapi.produces' as const;
 export const JSON_API_OBJECT_METADATA = 'jsonapi.object' as const;
 
 /**
+ * The relationships an `include` path can chain: `comments.author.avatar` has three. A path may return to a resource
+ * type it has been through, so its length is all that keeps a request from asking for one join after another.
+ */
+export const MAX_INCLUDE_DEPTH = 3;
+
+/**
  * The name `@IsJsonApiFilter()` registers its constraint under, which tells the DTOs that declare a `filter`.
  */
 export const JSON_API_FILTER_CONSTRAINT = 'IsJsonApiFilter' as const;
