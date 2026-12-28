@@ -222,16 +222,30 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(body.included[0].attributes).toEqual({ name: 'Ana' });
         });
 
-        it('serves no attributes for an empty fieldset', async () => {
+        it('serves no fields for an empty fieldset', async () => {
           const { body } = await api.get('/articles/1?fields[articles]=');
 
-          expect(body.data).not.toHaveProperty('attributes');
+          expect(body.data).toEqual({ type: 'articles', id: '1' });
         });
 
-        it.fails('leaves out the relationships it does not name (#53)', async () => {
+        it('leaves out the relationships it does not name', async () => {
           const { body } = await api.get('/articles/1?include=author&fields[articles]=title');
 
           expect(body.data).not.toHaveProperty('relationships');
+        });
+
+        it('leaves them out of included resources too', async () => {
+          const { body } = await api.get('/articles/1?include=author.avatar&fields[people]=name');
+
+          expect(body.included[0]).toEqual({ type: 'people', id: ANA, attributes: { name: 'Ana' } });
+        });
+
+        it('includes a resource whose relationship it leaves out', async () => {
+          const { body } = await api.get(
+            '/articles/1?include=author.avatar&fields[articles]=title&fields[people]=name'
+          );
+
+          expect(identifiers(body.included)).toEqual([`people:${ANA}`, 'images:1']);
         });
 
         it('serves the relationships it names', async () => {

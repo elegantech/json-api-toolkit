@@ -163,6 +163,14 @@ describe('JSON:API route decorators — one access axis per query enum', () => {
     expect(fields).not.toContain('id');
   });
 
+  it('offers the readable relationships as sparse fields too', () => {
+    const fields = accountQueryEnum('fields[accounts]');
+
+    expect(fields).toContain('vault');
+
+    expect(fields).not.toContain('shadowVault');
+  });
+
   it('offers only `sortable` columns as sort fields, hidden ones included', () => {
     const sort = accountQueryEnum('sort');
 

@@ -60,6 +60,16 @@ The decorators pass the class of their pipe and not an instance, so that Nest in
 
 A path becomes one nested object per name, and `class-transformer`, the validation and `buildWhere` recurse through them, so `parseFilterParameters` refuses one of more than 20 names: thousands of them fit in a URL and would overflow the stack.
 
+## Sparse fieldsets: the serializer decides, the query saves work
+
+A fieldset names attributes and relationships, and it is applied in two places that do not depend on each other.
+
+**The serializer applies it.** `JsonApiInterceptor` leaves out of a resource object every attribute and every relationship its fieldset does not name, in `data` and in `included` alike. It never takes a resource out of `included`: what `include` loaded is served even when no relationship links to it any more, which is [the exception to full linkage](https://jsonapi.org/format/1.1/#document-compound-documents) the specification makes.
+
+**The query only saves work.** `buildSelect` narrows the SQL `select` to what the fieldset names, and loads the full row whenever it cannot tell what the row has to carry. A to-one relationship whose linkage is read from a column adds that column, `<relation>Id`: `getToOneLinkageKey` is the one place that names it, for the serializer and for the query. One that `include` or an eager relation loads needs nothing from the row. The full row is loaded for a name with no column, such as a computed attribute, and for a to-one relationship mirrored by a `@RelationId` with no column of its own, which TypeORM only fills from the full row.
+
+**`legacySparseFieldsets` turns the first half off for the relationships**, as earlier versions behaved. The interceptor reads it the way the pipes read `legacyFilterNames`: it is on when any `JsonApiInterceptor` among the global interceptors has it, because an application that imports both `JsonApiModule` and `JsonApiModule.forRoot()` has two, and the last one to run formats the response. The query does not know the option. Earlier versions loaded the full row for a fieldset that names a relationship, and so served the linkage of the others from their foreign keys; with the option on, such a fieldset now brings the foreign keys it names and no other.
+
 ## Field access model (`@JsonApiResourceField`)
 
 Where a resource states, once, what may be read, what may be written and what may be queried. `IJsonApiResourceFieldOptions` / `IJsonApiFieldAccess` (core, `src/resource/`) are the declaration and the resolved shape; `@JsonApiResourceField` (`src/decorators/`) attaches the declaration; `resolveJsonApiFieldAccess` (`src/utils/`) combines it with what TypeORM already knows — this is where the ORM introspection of `src/entity/` meets the Nest-side decorator metadata. Four surfaces consume the result: `buildAttributesDto` / `buildRelationshipsDto` (`src/dto/json-api-dto-factory.ts`) turn it into three different documents, `JsonApiInterceptor` (`src/interceptors/`) drops unreadable fields from every serialized resource, `buildJsonApiQueryParamsDecorators` (`src/decorators/json-api-query-params.helper.ts`) builds one enum per axis, and `buildWhere` / `buildOrder` / `buildRelations` (`src/query/`) refuse what the enums do not offer.

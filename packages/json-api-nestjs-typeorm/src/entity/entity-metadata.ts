@@ -67,6 +67,13 @@ export const getRelationIdMirrorMap = (entityClass: ClassType<object>): Map<stri
 };
 
 /**
+ * The property the linkage of a to-one relation is read from while the relation itself is not loaded: `<relation>Id`, a
+ * `@RelationId` mirror or a column of that name. The serializer reads it and the `select` of a sparse fieldset has to
+ * bring it, so both ask here.
+ */
+export const getToOneLinkageKey = (relation: string): string => `${relation}Id`;
+
+/**
  * Validated, non-column, non-relation properties — the entity's **computed attributes** (e.g. display fields populated
  * in `@AfterLoad`). They belong to the serialized `attributes` and the sparse-fieldset surface, but carry no database
  * column: they cannot narrow the SQL select nor back `filter`/`sort`, and they document as `readOnly`.

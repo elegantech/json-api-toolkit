@@ -11,9 +11,11 @@ import {
   IsNull,
   LessThanOrEqual,
   Like,
+  ManyToMany,
   ManyToOne,
   MoreThanOrEqual,
   Not,
+  RelationId,
 } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 
@@ -130,6 +132,34 @@ class TestAccount {
   @ManyToOne(() => TestProfile)
   @JsonApiResourceField({ hidden: true })
   profile?: TestProfile;
+}
+
+// One relationship for each place its linkage can come from.
+@JsonApiResource({ resourceType: 'ledgers' })
+class TestLedger {
+  @Column('uuid')
+  id?: string;
+
+  @Column('varchar')
+  name?: string;
+
+  // Mirrored by a column, which a `select` can name.
+  @ManyToOne(() => TestAuthor)
+  owner?: TestAuthor;
+
+  @RelationId('owner')
+  @Column('uuid')
+  ownerId?: string;
+
+  // Mirrored by a `@RelationId` alone, which only the full row loads.
+  @ManyToOne(() => TestAuthor)
+  auditor?: TestAuthor;
+
+  @RelationId('auditor')
+  auditorId?: string;
+
+  @ManyToMany(() => TestAuthor)
+  reviewers?: TestAuthor[];
 }
 
 // The `{ errors: [...] }` body a JsonApiHttpException carries.
@@ -569,6 +599,20 @@ describe('buildSelect', () => {
     // their source columns are unknowable here — so the serializer applies
     // the sparse fieldset over the fully loaded row instead.
     expect(buildSelect(TestPost, { posts: ['title', 'computedField'] })).toBeUndefined();
+  });
+
+  it('stays narrow for a relationship whose linkage comes from the loaded relation', () => {
+    expect(buildSelect(TestPost, { posts: ['title', 'author'] })).toEqual({ id: true, title: true });
+
+    expect(buildSelect(TestLedger, { ledgers: ['name', 'reviewers'] })).toEqual({ id: true, name: true });
+  });
+
+  it('adds the column a to-one relationship reads its linkage from', () => {
+    expect(buildSelect(TestLedger, { ledgers: ['name', 'owner'] })).toEqual({ id: true, name: true, ownerId: true });
+  });
+
+  it('falls back to the full row for a relationship whose `@RelationId` has no column', () => {
+    expect(buildSelect(TestLedger, { ledgers: ['name', 'auditor'] })).toBeUndefined();
   });
 });
 

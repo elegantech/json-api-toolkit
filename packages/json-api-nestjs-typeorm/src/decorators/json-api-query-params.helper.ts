@@ -89,9 +89,9 @@ const collectIncludePaths = (rootEntity: ClassType<object>): string[] => {
 
 /**
  * Builds the `@ApiQuery` decorators that document a resource's JSON:API query params, derived from its
- * `@JsonApiResource` metadata (returns `[]` without it). `include` enumerates the resource's relations and `fields` /
- * `sort` its columns — the allow-lists come from the `@JsonApiResource` hints when set, else the entity's TypeORM
- * metadata. Applied by the JSON:API route decorators (`@JsonApiFetchResource{,Collection}`,
+ * `@JsonApiResource` metadata (returns `[]` without it). `include` enumerates the resource's relations, `fields` its
+ * columns and relationships, and `sort` its columns — the allow-lists come from the `@JsonApiResource` hints when set,
+ * else the entity's TypeORM metadata. Applied by the JSON:API route decorators (`@JsonApiFetchResource{,Collection}`,
  * `@JsonApi{Create,Update,Restore}Resource`).
  *
  * Every route documents `include` + `fields`; collections additionally document `page` / `sort` / `filter` (those don't
@@ -148,9 +148,22 @@ export const buildJsonApiQueryParamsDecorators = (
   // sort unless it declares `filterable: false` / `sortable: false` too.
   const access = (property: string): IJsonApiFieldAccess => resolveJsonApiFieldAccess(entity, property);
 
-  const fieldColumns = [
-    ...columns.filter((column) => !structuralNonAttributes.has(column) && access(column).readable),
-    ...computedAttributes.filter((attribute) => access(attribute).readable),
+  // A relationship is a field too. The ones offered are those the serializer publishes: the readable relations whose
+  // target is a resource.
+  const relationshipFields = isEntityResource(entity)
+    ? [...getRelationTargetMap(entity)]
+        .filter(
+          ([relation, target]) => reflector.get(JsonApiResource, target) !== undefined && access(relation).readable
+        )
+        .map(([relation]) => relation)
+    : [];
+
+  const fieldNames = [
+    ...new Set([
+      ...columns.filter((column) => !structuralNonAttributes.has(column) && access(column).readable),
+      ...computedAttributes.filter((attribute) => access(attribute).readable),
+      ...relationshipFields,
+    ]),
   ];
 
   const decorators: MethodDecorator[] = [
@@ -166,8 +179,8 @@ export const buildJsonApiQueryParamsDecorators = (
     ApiQuery(
       csvParam(
         `fields[${metadata.resourceType}]`,
-        fieldColumns,
-        `Sparse fieldset: attributes to return for \`${metadata.resourceType}\` (comma-separated; \`id\` is always included).`,
+        fieldNames,
+        `Sparse fieldset: attributes and relationships to return for \`${metadata.resourceType}\` (comma-separated; \`id\` is always included).`,
         'name,createdAt'
       )
     ),

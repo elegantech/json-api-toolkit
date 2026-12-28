@@ -64,4 +64,12 @@ export interface IJsonApiModuleOptions {
    * and a field called `in` is written `filter[author.in]`.
    */
   legacyFilterNames?: boolean;
+
+  /**
+   * Serves the relationships of a resource whether or not its `fields[TYPE]` names them, as earlier versions did: a
+   * fieldset then leaves out attributes only. For an application with clients already released that send a fieldset and
+   * read relationships it does not name; the specification counts relationships among the fields, so it does not
+   * conform while this is on. Defaults to `false`, and will be removed in 1.0.
+   */
+  legacySparseFieldsets?: boolean;
 }

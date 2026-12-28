@@ -8,8 +8,9 @@ import {
   Inject,
   Injectable,
   type NestInterceptor,
+  Optional,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import { ApplicationConfig, Reflector } from '@nestjs/core';
 import { type ClassTransformOptions, instanceToPlain } from 'class-transformer';
 import { type Observable, of } from 'rxjs';
 import { mergeMap } from 'rxjs/operators';
@@ -41,8 +42,9 @@ import {
   getEntityRelationsMetadata,
   isTypeOrmEntityClass,
 } from '#/entity/entity-introspection.js';
-import { getRelationIdMirrorMap, getRelationTargetMap } from '#/entity/entity-metadata.js';
+import { getRelationIdMirrorMap, getRelationTargetMap, getToOneLinkageKey } from '#/entity/entity-metadata.js';
 import { readProducedMediaType } from '#/guards/produces.guard.js';
+import { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from '#/json-api-module-options.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
 import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
 
@@ -154,10 +156,18 @@ const incompatibleResponseError = new HttpException(
 
 @Injectable()
 export class JsonApiInterceptor implements NestInterceptor {
+  #keepsUnnamedRelationships: boolean | undefined;
+
   // Explicit `@Inject` keeps DI working even if `Reflector` were ever demoted
   // to a type-only import (a type-only import erases the class from the
   // emitted `design:paramtypes`, degrading the token to `Function`).
-  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
+  //
+  // The other two are optional: an interceptor created by hand, or used without `JsonApiModule`, gets the defaults.
+  constructor(
+    @Inject(Reflector) private readonly reflector: Reflector,
+    @Optional() @Inject(JSON_API_MODULE_OPTIONS) private readonly options?: IJsonApiModuleOptions,
+    @Optional() @Inject(ApplicationConfig) private readonly applicationConfig?: ApplicationConfig
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const producedMediaType = readProducedMediaType(this.reflector, context);
@@ -352,6 +362,23 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
+   * Whether `legacySparseFieldsets` is on. `JsonApiModule` and `JsonApiModule.forRoot()` are two modules to Nest, each
+   * with its interceptor, and the one that runs last formats the response: the plain import has no options, so it does
+   * not turn off what `forRoot()` turned on. Read once, because the global interceptors are settled before any
+   * request.
+   */
+  private keepsUnnamedRelationships(): boolean {
+    this.#keepsUnnamedRelationships ??=
+      this.options?.legacySparseFieldsets === true ||
+      (this.applicationConfig?.getGlobalInterceptors() ?? []).some(
+        (interceptor) =>
+          interceptor instanceof JsonApiInterceptor && interceptor.options?.legacySparseFieldsets === true
+      );
+
+    return this.#keepsUnnamedRelationships;
+  }
+
+  /**
    * Parses `?fields[type]=a,b` into `{ type: ['a', 'b'] }`; `undefined` when absent.
    */
   private getRequestedFields(request: JsonApiRequest): Record<string, string[]> | undefined {
@@ -378,22 +405,22 @@ export class JsonApiInterceptor implements NestInterceptor {
   }
 
   /**
-   * Restricts an attributes object to the sparse fieldset requested for its resource type.
+   * Restricts the attributes or the relationships of a resource to the sparse fieldset requested for its type.
    */
-  private applySparseFields(
-    attributes: Record<string, unknown>,
+  private applySparseFields<TValue>(
+    fields: Record<string, TValue>,
     resourceType: string,
     requestedFields: Record<string, string[]> | undefined
-  ): Record<string, unknown> {
+  ): Record<string, TValue> {
     const allowed = requestedFields?.[resourceType];
 
     if (!allowed) {
-      return attributes;
+      return fields;
     }
 
     const allowedSet = new Set(allowed);
 
-    return Object.fromEntries(Object.entries(attributes).filter(([key]) => allowedSet.has(key)));
+    return Object.fromEntries(Object.entries(fields).filter(([key]) => allowedSet.has(key)));
   }
 
   /**
@@ -447,6 +474,12 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const sparseAttributes = this.applySparseFields(attributes, type, requestedFields);
 
+    // A relationship is a field as much as an attribute is, so the fieldset leaves it out too. What it names decides
+    // nothing about `included`: the specification exempts a relationship left out this way from full linkage.
+    const sparseRelationships = this.keepsUnnamedRelationships()
+      ? relationships
+      : this.applySparseFields(relationships, type, requestedFields);
+
     const data: IJsonApiResourceData = {
       type,
       id: String(serializedId ?? resource.id),
@@ -456,8 +489,8 @@ export class JsonApiInterceptor implements NestInterceptor {
       data.attributes = sparseAttributes;
     }
 
-    if (Object.keys(relationships).length > 0) {
-      data.relationships = relationships;
+    if (Object.keys(sparseRelationships).length > 0) {
+      data.relationships = sparseRelationships;
     }
 
     return data;
@@ -660,7 +693,7 @@ export class JsonApiInterceptor implements NestInterceptor {
         continue;
       }
 
-      const fkId = record[`${propertyName}Id`];
+      const fkId = record[getToOneLinkageKey(propertyName)];
 
       if (fkId === null) {
         relationships[propertyName] = { data: null };
