@@ -11,10 +11,11 @@ import type { IJsonApiValidationOptions } from '#/pipes/json-api-validation.pipe
 export const JSON_API_MODULE_OPTIONS = 'JSON_API_MODULE_OPTIONS';
 
 /**
- * How routes under `@JsonApiController` negotiate `Accept`.
+ * How routes under `@JsonApiController` negotiate `Accept` and the `Content-Type` of a body.
  *
- * Strict by default: the `Accept` header must name `application/vnd.api+json`, or the request answers `406`. Each
- * option relaxes one case by reading that `Accept` as the JSON:API media type, so the request is served as JSON:API.
+ * Strict by default: the `Accept` header must name `application/vnd.api+json`, or the request answers `406`, and a body
+ * must be sent as it, or the request answers `415`. Each option relaxes one case by reading what the client sent as the
+ * JSON:API media type, so the request is served as JSON:API.
  */
 export interface IJsonApiNegotiationOptions {
   /**
@@ -28,6 +29,14 @@ export interface IJsonApiNegotiationOptions {
    * JSON clients and API reference UIs that cannot send the JSON:API media type. Defaults to `false`.
    */
   plainJsonAsJsonApi?: boolean;
+
+  /**
+   * Reads the JSON:API media type as if it had no `charset`, in `Content-Type` and in `Accept`, instead of answering
+   * `415` or `406`. For clients whose HTTP library adds `charset=utf-8` to a JSON body on its own. The specification
+   * allows no parameter other than `ext` and `profile`, so an application does not conform while this is on. Defaults
+   * to `false`.
+   */
+  ignoreCharset?: boolean;
 }
 
 /**

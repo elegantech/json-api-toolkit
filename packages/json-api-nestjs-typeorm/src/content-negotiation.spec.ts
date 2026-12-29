@@ -54,13 +54,19 @@ const boot = async (
 ): Promise<{ app: INestApplication; server: Server }> => {
   const moduleReference = await Test.createTestingModule({ imports: [jsonApiModule, ArticleModule] }).compile();
 
-  const app = await createHttpApplication(moduleReference, adapter);
+  // With a parser for JSON:API bodies, as an application has: a request the guard lets through is read.
+  const app = await createHttpApplication(moduleReference, adapter, { jsonApiBodies: true });
 
   await app.init();
 
   // `getHttpServer()` is typed `any`; cast to `Server` so supertest gets a typed target.
   return { app, server: app.getHttpServer() as Server };
 };
+
+const WITH_CHARSET = `${JSON_API_MEDIA_TYPE}; charset=utf-8`;
+
+// Sent as text, so that the client adds no media type of its own.
+const DOCUMENT = JSON.stringify({ data: { type: 'articles' } });
 
 const withNegotiation = (negotiation: IJsonApiNegotiationOptions): DynamicModule =>
   JsonApiModule.forRoot({ negotiation });
@@ -135,6 +141,41 @@ describe('content negotiation', () => {
 
           expect(response.body).toMatchObject({ errors: [{ status: '415', source: { header: 'content-type' } }] });
         });
+
+        it('answers 415 to a body sent with a charset, and names the parameter', async () => {
+          const response = await request(await serve(JsonApiModule))
+            .post('/articles')
+            .set('Accept', JSON_API_MEDIA_TYPE)
+            .set('Content-Type', WITH_CHARSET)
+            .send(DOCUMENT);
+
+          expect(response.status).toBe(415);
+
+          expect(response.body).toMatchObject({
+            errors: [
+              { status: '415', detail: expect.stringMatching(/'charset'/u), source: { header: 'content-type' } },
+            ],
+          });
+        });
+
+        // The parser of no adapter reads such a body, which used to end in a server error.
+        it('answers 415 to a Content-Type that names two media types', async () => {
+          const response = await request(await serve(JsonApiModule))
+            .post('/articles')
+            .set('Accept', JSON_API_MEDIA_TYPE)
+            .set('Content-Type', `text/plain, ${JSON_API_MEDIA_TYPE}`)
+            .send(DOCUMENT);
+
+          expect(response.status).toBe(415);
+        });
+
+        it('answers 406 to an Accept that weighs JSON:API zero', async () => {
+          const response = await request(await serve(JsonApiModule))
+            .get('/articles')
+            .set('Accept', `${JSON_API_MEDIA_TYPE};q=0, application/json`);
+
+          expect(response.status).toBe(406);
+        });
       });
 
       describe('relaxed through JsonApiModule.forRoot()', () => {
@@ -156,6 +197,31 @@ describe('content negotiation', () => {
           expect(response.status).toBe(200);
 
           expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
+        });
+      });
+
+      describe('with ignoreCharset', () => {
+        it('reads a body sent with a charset, and an Accept that has one, as JSON:API', async () => {
+          const response = await request(await serve(withNegotiation({ ignoreCharset: true })))
+            .post('/articles')
+            .set('Accept', WITH_CHARSET)
+            .set('Content-Type', WITH_CHARSET)
+            .send(DOCUMENT);
+
+          expect(response.status).toBe(201);
+
+          // What it answers has none all the same.
+          expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
+        });
+
+        it('still answers 415 to any other parameter', async () => {
+          const response = await request(await serve(withNegotiation({ ignoreCharset: true })))
+            .post('/articles')
+            .set('Accept', JSON_API_MEDIA_TYPE)
+            .set('Content-Type', `${WITH_CHARSET}; version=1`)
+            .send(DOCUMENT);
+
+          expect(response.status).toBe(415);
         });
       });
 

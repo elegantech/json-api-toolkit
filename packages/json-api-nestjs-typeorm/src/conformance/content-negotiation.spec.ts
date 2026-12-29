@@ -47,13 +47,13 @@ describe('JSON:API 1.1 conformance: content negotiation', () => {
       });
 
       describe('content-negotiation-servers, Content-Type', () => {
-        it.fails('answers 415 to a parameter other than ext and profile (#48)', async () => {
+        it('answers 415 to a parameter other than ext and profile', async () => {
           const { status } = await api.post('/articles', ARTICLE, { contentType: WITH_CHARSET });
 
           expect(status).toBe(415);
         });
 
-        it.fails('answers 415 to an unsupported extension (#48)', async () => {
+        it('answers 415 to an unsupported extension', async () => {
           const { status } = await api.post('/articles', ARTICLE, { contentType: UNSUPPORTED_EXTENSION });
 
           expect(status).toBe(415);
@@ -67,13 +67,13 @@ describe('JSON:API 1.1 conformance: content negotiation', () => {
       });
 
       describe('content-negotiation-servers, Accept', () => {
-        it.fails('answers 406 when every JSON:API entry has another parameter (#48)', async () => {
+        it('answers 406 when every JSON:API entry has another parameter', async () => {
           const { status } = await api.get('/articles/1', { accept: WITH_CHARSET });
 
           expect(status).toBe(406);
         });
 
-        it.fails('answers 406 when every JSON:API entry asks for an unsupported extension (#48)', async () => {
+        it('answers 406 when every JSON:API entry asks for an unsupported extension', async () => {
           const { status } = await api.get('/articles/1', { accept: UNSUPPORTED_EXTENSION });
 
           expect(status).toBe(406);

@@ -43,7 +43,7 @@ Every entry point is also re-exported from the package root.
 | `@elegantech/json-api-core/resource` | `JsonApiResourceMetadata`: the normalized configuration of a resource, which framework decorators attach. |
 | `@elegantech/json-api-core/errors` | `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`. |
 | `@elegantech/json-api-core/query` | The filter dialect: `FILTER_OPERATORS`, `FilterOp`, `parseFilterParameters`, `formatFilterParameter`, the grammar predicates (`isValidJsonApiFilter`, `isOperatorObject`, `isPlainObject`) and the types of the `filter` and `fields` parameters. |
-| `@elegantech/json-api-core/utils` | `buildMeta` / `buildOpenEndedPageMeta` (pagination meta, with a known total or with `hasNextPage` alone), RFC 6901 JSON Pointer helpers, a media-type check, the soft-delete filter splitter and `toOneRelationshipId` (the id a to-one linkage names). |
+| `@elegantech/json-api-core/utils` | `buildMeta` / `buildOpenEndedPageMeta` (pagination meta, with a known total or with `hasNextPage` alone), RFC 6901 JSON Pointer helpers, the media-type helpers (`includesJsonApiMediaType`, `parseMediaTypes`, and `findJsonApiContentTypeDefect` / `findJsonApiAcceptDefect` for the parameters a request may not send), the soft-delete filter splitter and `toOneRelationshipId` (the id a to-one linkage names). |
 
 ## Constants
 
