@@ -20,9 +20,6 @@ describe('JSON:API 1.1 conformance: content negotiation', () => {
     describe.skipIf(adapterUnavailable(adapter))(`on ${adapter}`, () => {
       const api = new ConformanceApi(adapter);
 
-      // Express adds a charset to every string body it sends.
-      const itFailsOnExpress = adapter === 'express' ? it.fails : it;
-
       beforeAll(() => api.start());
 
       beforeEach(() => api.reset());
@@ -30,13 +27,13 @@ describe('JSON:API 1.1 conformance: content negotiation', () => {
       afterAll(() => api.stop());
 
       describe('content-negotiation-all, media-type-parameter-rules', () => {
-        itFailsOnExpress('labels a document with the JSON:API media type and no other parameter (#49)', async () => {
+        it('labels a document with the JSON:API media type and no other parameter', async () => {
           const { headers } = await api.get('/articles/1');
 
           expect(headers['content-type']).toBe(JSON_API);
         });
 
-        itFailsOnExpress('labels an errors document the same way (#49)', async () => {
+        it('labels an errors document the same way', async () => {
           const { headers } = await api.get('/articles/999');
 
           expect(headers['content-type']).toBe(JSON_API);

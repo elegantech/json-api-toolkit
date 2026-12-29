@@ -2,6 +2,7 @@ import type { ArgumentsHost } from '@nestjs/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { resolveErrorMediaType } from '#/utils/resolve-error-media-type.js';
+import { sendWithoutCharset } from '#/utils/send-without-charset.js';
 
 /**
  * The response as the filters write it: Node's own, plus the `status()` / `json()` helpers that both Express and Nest's
@@ -20,6 +21,8 @@ export const replyWithErrors = (host: ArgumentsHost, status: number, document: o
   const response = context.getResponse<JsonReplyResponse>();
 
   response.setHeader('content-type', resolveErrorMediaType(context.getRequest<IncomingMessage>()));
+
+  sendWithoutCharset(response);
 
   response.status(status).json(document);
 };

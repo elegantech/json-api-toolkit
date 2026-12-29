@@ -46,6 +46,7 @@ import { getRelationIdMirrorMap, getRelationTargetMap, getToOneLinkageKey } from
 import { readProducedMediaType } from '#/guards/produces.guard.js';
 import { type IJsonApiModuleOptions, JSON_API_MODULE_OPTIONS } from '#/json-api-module-options.js';
 import { resolveJsonApiFieldAccess } from '#/utils/json-api-field-access.js';
+import { sendWithoutCharset } from '#/utils/send-without-charset.js';
 import { includesJsonApiMediaType } from '#/validators/includes-json-api-media-type.decorator.js';
 
 /**
@@ -254,6 +255,9 @@ export class JsonApiInterceptor implements NestInterceptor {
         if (!isPlainRecord(data)) {
           return of(data);
         }
+
+        // Whatever follows is sent as JSON:API, with the media type alone.
+        sendWithoutCharset(response);
 
         const hasRawJsonApiResponse = this.reflector.getAllAndOverride<boolean>(JSON_API_RAW_RESPONSE_METADATA, [
           context.getHandler(),
