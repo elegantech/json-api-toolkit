@@ -1,5 +1,19 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.8.0
+
+### Bug Fixes
+
+- Load the `include` paths that return to a resource type they have been through. `include=author.articles` and the `parent` of a category were dropped without an error: they are now loaded and their resources included, and the OpenAPI document lists them. ([`edbaf16`](https://github.com/elegantech/json-api-toolkit/commit/edbaf1683dc48d6f9ea2ed1d8edc6cf7293dc4fc))
+
+  An `include` path chains up to three relationships, as in `comments.author.avatar`. A longer one answers `400`; it used to be loaded as long as no resource type came up twice.
+
+- Build `included` from the `include` of the request. A request that sends `include` gets the member even when it is empty, with the resources its paths name and no other. A resource that two paths reach carries the relationships of both, so what hangs from the second one is no longer missing. A request without `include` is answered as before. ([`2246917`](https://github.com/elegantech/json-api-toolkit/commit/22469170da8bd25bed190e44daea4dd68819819d))
+
+  A relation the server loads on its own, such as an eager one, is no longer included when the request has an `include` that does not name it: a client that reads such a resource adds its path to the `include`. Its linkage is still among the `relationships`.
+
+  A to-one relationship that is loaded and empty links to `null`, where it used to be left out.
+
 ## 0.7.0
 
 ### Bug Fixes
