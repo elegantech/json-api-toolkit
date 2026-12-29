@@ -14,10 +14,10 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | links to a resource that does not exist | `404` | `json-api/RELATED_RESOURCE_NOT_FOUND` |
 | links to a resource by its `lid` alone | `422` | `json-api/UNSUPPORTED_LOCAL_ID` |
 | uses a method the path is not served under | `405` |  |
-| has an `Accept` that rules out JSON:API | `406` |  |
+| has an `Accept` that rules out JSON:API, or names it only with a parameter that is [not allowed](/nestjs/content-negotiation) | `406` |  |
 | carries a document of another `type` | `409` | `MatchesResourceType` |
 | updates a resource with the `id` of another | `409` | `json-api/RESOURCE_ID_MISMATCH` |
-| sends a body that is not JSON:API | `415` |  |
+| sends a body that is not JSON:API, or labels it with a parameter that is [not allowed](/nestjs/content-negotiation) | `415` |  |
 | fails validation | `422` | `whitelistValidation`, or the constraint that failed |
 | filters with an operator the type of the column does not take | `422` | `IsJsonApiFilter` |
 | filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused) | `422` | The constraint that failed, such as `isInt` |

@@ -14,7 +14,7 @@ JsonApiModule.forRoot({
 | Option | What it configures |
 | --- | --- |
 | `validation` | The global validation pipe: `errorStatus`, `transform`, `refuseUnknownMembers` and any other `ValidationPipeOptions` on top. |
-| `negotiation` | How routes read `Accept`: see [Content negotiation](/nestjs/content-negotiation#relaxing-accept). |
+| `negotiation` | How routes read `Accept` and the `Content-Type` of a body: see [Content negotiation](/nestjs/content-negotiation#relaxing-accept). |
 | `legacyFilterNames` | Also accepts the `filter` names of earlier versions: see [Filtering](/nestjs/filtering#moving-from-the-names-of-earlier-versions). |
 | `legacySparseFieldsets` | Serves the relationships a fieldset does not name, as earlier versions did: see [Query parameters](/nestjs/query-parameters#moving-from-earlier-versions). |
 

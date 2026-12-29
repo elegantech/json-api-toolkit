@@ -60,6 +60,14 @@ The decorators pass the class of their pipe and not an instance, so that Nest in
 
 A path becomes one nested object per name, and `class-transformer`, the validation and `buildWhere` recurse through them, so `parseFilterParameters` refuses one of more than 20 names: thousands of them fit in a URL and would overflow the stack.
 
+## Media type parameters are the guard's to refuse
+
+`includesJsonApiMediaType` says whether a header names the media type, parameters aside, and stays that way: it also reads what a route produces and the header of a response, where a parameter decides nothing. The rules about parameters are `findJsonApiContentTypeDefect` and `findJsonApiAcceptDefect`, in core, and `JsonApiIncomingHeadersGuard` is the only one that asks them, after the validation of the headers let a header through, so each header answers with one error.
+
+`JsonApiInterceptor` keeps the loose reading to decide whether a request speaks JSON:API at all. Under `@JsonApiController` the guard has refused before it runs; on any other route there is no negotiation, and a response is formatted for whoever names the media type.
+
+`ignoreCharset` is not a `legacy` option. What it reads past comes from HTTP clients that add the parameter on their own, which no version of this package will end, so it stays with the other `negotiation` options.
+
 ## The media type of a response is corrected as its headers are written
 
 JSON:API allows no parameter on its media type other than `ext` and `profile`, and Express adds `charset=utf-8` to every string body inside `res.send()`: after the interceptor and the filters have set the header, with nothing of this package left to run. `sendWithoutCharset` therefore wraps `writeHead` on the response, which Node calls even when a response just ends, and removes the parameter there. The interceptor asks for it on what it formats and `replyWithErrors` on every errors document; a route under `@Produces()` is never touched, and neither is a response that ends up labelled with another media type.

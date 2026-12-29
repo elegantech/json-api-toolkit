@@ -22,6 +22,8 @@ class ResourceController {
   }
 }
 
+const EXTENSION = 'https://example.com/ext';
+
 const body = { data: { type: 'articles', attributes: {} } };
 
 const contentLength = String(JSON.stringify(body).length);
@@ -123,6 +125,97 @@ describe('JsonApiIncomingHeadersGuard', () => {
     });
   });
 
+  it.each([
+    ['a parameter other than ext and profile', `${JSON_API_MEDIA_TYPE}; charset=utf-8`, /'charset'/u],
+    ['an extension', `${JSON_API_MEDIA_TYPE}; ext="${EXTENSION}"`, /'https:\/\/example\.com\/ext'/u],
+    ['more than one media type', `text/plain, ${JSON_API_MEDIA_TYPE}`, /names several/u],
+  ])('refuses with 415 a POST whose Content-Type has %s, and says which', async (_name, contentType, detail) => {
+    const { result } = runGuard({
+      method: 'POST',
+      headers: { accept: JSON_API_MEDIA_TYPE, 'content-type': contentType, 'content-length': contentLength },
+      body,
+    });
+
+    const error = await rejectionOf(result);
+
+    expect(error.getStatus()).toBe(415);
+
+    expect(error.getResponse()).toMatchObject({
+      errors: [
+        {
+          status: '415',
+          code: 'includesJsonApiMediaType',
+          detail: expect.stringMatching(detail),
+          source: { header: 'content-type' },
+          meta: { value: contentType },
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['has another parameter', `${JSON_API_MEDIA_TYPE}; charset=utf-8, text/html`, /'charset'/u],
+    ['asks for an extension', `${JSON_API_MEDIA_TYPE}; ext="${EXTENSION}"`, /'https:\/\/example\.com\/ext'/u],
+    ['is weighed zero', `${JSON_API_MEDIA_TYPE};q=0, application/json`, /must include/u],
+  ])('refuses with 406 a GET when every JSON:API entry of its Accept %s', async (_name, accept, detail) => {
+    const error = await rejectionOf(runGuard({ headers: { accept } }).result);
+
+    expect(error.getStatus()).toBe(406);
+
+    expect(error.getResponse()).toMatchObject({
+      errors: [{ status: '406', detail: expect.stringMatching(detail), source: { header: 'accept' } }],
+    });
+  });
+
+  it('admits an Accept with one entry it can answer among others it cannot', async () => {
+    const accept = `${JSON_API_MEDIA_TYPE}; charset=utf-8, ${JSON_API_MEDIA_TYPE}; ext="${EXTENSION}", ${JSON_API_MEDIA_TYPE};q=0.5`;
+
+    await expect(runGuard({ headers: { accept } }).result).resolves.toBe(true);
+  });
+
+  it('admits a profile it does not know, in both headers', async () => {
+    const withProfile = `${JSON_API_MEDIA_TYPE}; profile="https://example.com/profile"`;
+
+    const { result } = runGuard({
+      method: 'POST',
+      headers: { accept: withProfile, 'content-type': withProfile, 'content-length': contentLength },
+      body,
+    });
+
+    await expect(result).resolves.toBe(true);
+  });
+
+  it('does not read the Content-Type of a request that has no body', async () => {
+    const { result } = runGuard({
+      headers: { accept: JSON_API_MEDIA_TYPE, 'content-type': `${JSON_API_MEDIA_TYPE}; charset=utf-8` },
+    });
+
+    await expect(result).resolves.toBe(true);
+  });
+
+  it('refuses with 400 a parameter in Content-Type and an Accept that rules out JSON:API, carrying both errors', async () => {
+    const { result } = runGuard({
+      method: 'POST',
+      headers: {
+        accept: 'text/html',
+        'content-type': `${JSON_API_MEDIA_TYPE}; charset=utf-8`,
+        'content-length': contentLength,
+      },
+      body,
+    });
+
+    const error = await rejectionOf(result);
+
+    expect(error.getStatus()).toBe(400);
+
+    expect(error.getResponse()).toMatchObject({
+      errors: [
+        { status: '415', source: { header: 'content-type' } },
+        { status: '406', source: { header: 'accept' } },
+      ],
+    });
+  });
+
   it('fails as a server error, naming the missing parser, when no body parser read a JSON:API body', async () => {
     const { result } = runGuard({
       method: 'POST',
@@ -171,7 +264,29 @@ describe('JsonApiIncomingHeadersGuard', () => {
       expect(noPreference.getStatus()).toBe(406);
     });
 
-    it('never relaxes the Content-Type side', async () => {
+    it('reads past a charset with ignoreCharset, in both headers, and past no other parameter', async () => {
+      const withCharset = `${JSON_API_MEDIA_TYPE}; charset=utf-8`;
+
+      const send = (contentType: string) =>
+        runGuard(
+          {
+            method: 'POST',
+            headers: { accept: withCharset, 'content-type': contentType, 'content-length': contentLength },
+            body,
+          },
+          { ignoreCharset: true }
+        ).result;
+
+      await expect(send(withCharset)).resolves.toBe(true);
+
+      const error = await rejectionOf(send(`${withCharset}; version=1`));
+
+      expect(error.getStatus()).toBe(415);
+
+      expect(error.getResponse()).toMatchObject({ errors: [{ detail: expect.stringMatching(/'version'/u) }] });
+    });
+
+    it('does not relax the Content-Type side with the options of Accept', async () => {
       const { result } = runGuard(
         {
           method: 'POST',

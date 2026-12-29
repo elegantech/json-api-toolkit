@@ -2,14 +2,23 @@
 
 Every route under `@JsonApiController` negotiates strictly:
 
-| Request                                                          | Response                            |
-| ---------------------------------------------------------------- | ----------------------------------- |
-| `Accept` names `application/vnd.api+json`                        | Served as JSON:API.                 |
-| `Accept` without it: missing, empty, `*/*` or `application/json` | `406 Not Acceptable`                |
-| A body not sent as `application/vnd.api+json`                    | `415 Unsupported Media Type`        |
-| Both at once                                                     | `400 Bad Request`, with both errors |
+| Request | Response |
+| --- | --- |
+| `Accept` names `application/vnd.api+json` | Served as JSON:API. |
+| `Accept` without it: missing, empty, `*/*` or `application/json` | `406 Not Acceptable` |
+| `Accept` where every JSON:API entry has a parameter other than `profile`, such as `charset` or `ext` | `406 Not Acceptable` |
+| A body not sent as `application/vnd.api+json` | `415 Unsupported Media Type` |
+| A body sent as it with a parameter other than `profile`, such as `charset` or `ext` | `415 Unsupported Media Type` |
+| Both sides at once | `400 Bad Request`, with both errors |
 
 `406` describes what the client can receive, and `415` what it sent. When both fail, JSON:API asks for the most generally applicable `4xx`.
+
+JSON:API [allows two parameters](https://jsonapi.org/format/1.1/#content-negotiation-servers) on its media type, and the `detail` of the error names the one that is refused:
+
+- **A `profile` is accepted and ignored**: none is applied.
+- **An `ext` is refused**, because an extension has to be applied and none is supported.
+- **Any other parameter is refused**, `charset` included.
+- **The `q` of an `Accept` entry is its weight**, not a parameter. An entry weighed `q=0` is one the client rules out.
 
 A response is labelled `application/vnd.api+json` and nothing else, data and errors alike. JSON:API [allows no parameter](https://jsonapi.org/format/1.1/#media-type-parameter-rules) other than `ext` and `profile`, so the `charset` Express adds to every body is removed.
 
@@ -33,7 +42,21 @@ JsonApiModule.forRoot({
 | `noPreferenceAsJsonApi` | a request that states no preference: no `Accept`, an empty one, or `*/*`. |
 | `plainJsonAsJsonApi`    | an `Accept` that is exactly `application/json`.                           |
 
-The `Content-Type` side is never relaxed.
+Neither of them relaxes the `Content-Type` side.
+
+## Clients that add a `charset`
+
+Some HTTP clients add `charset=utf-8` to the `Content-Type` of a JSON body on their own, and get a `415` on every write. Where the client cannot be changed, the application reads past the parameter:
+
+```ts
+import { JsonApiModule } from '@elegantech/json-api-nestjs-typeorm';
+
+JsonApiModule.forRoot({ negotiation: { ignoreCharset: true } });
+```
+
+- **It reads past `charset` alone**, in `Content-Type` and in `Accept`. Any other parameter is still refused.
+- **It is off by default**, and an application does not conform to JSON:API while it is on.
+- **A response never carries one**, with the option or without it.
 
 ## The media type of errors
 
