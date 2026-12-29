@@ -177,6 +177,13 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 - **A commit message still stands on its own**: a commit travels without the issue and without the description.
 - **A pull request may close several issues**, each on its own line, when it stays small or fixes another one as a side effect. One issue per pull request remains the better shape.
 
+**Label what a change asks of those who already use the packages.** Before 1.0 a breaking change ships in a `minor`, so the version does not tell it apart: these two labels do, and they are what to filter by before an upgrade.
+
+- **`affects:backend`**: the backend that installs the packages has to change code or configuration to keep working, because an option, a decorator or a type is renamed, removed or behaves differently.
+- **`affects:clients`**: a client of the API can receive a different document or status code, or has to send a different request. Deploying the backend does not fix a client that is already released, so check these with whoever maintains the clients.
+
+The pull request carries the label, and so does its issue when the effect is already known there. Neither label applies when nothing that worked changes: a new feature that is opt-in, or a failure that becomes the right response.
+
 ## Compatibility matrix
 
 The published packages promise more than development runs: Node 24 in `engines` while it happens on the Node pinned in `.node-version`, and Nest 11 as a peer of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, runs the build and the suite on other pairs (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed. The pair development uses is missing — the main `ci` job already covers it as shipped.
