@@ -99,7 +99,7 @@ describe('content negotiation', () => {
 
           expect(response.status).toBe(200);
 
-          expect(response.headers['content-type']).toMatch(/^application\/vnd\.api\+json/u);
+          expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
         });
 
         it('answers 406 to Accept: application/json, with the errors document labelled as the JSON it accepts', async () => {
@@ -121,7 +121,7 @@ describe('content negotiation', () => {
 
           expect(response.status).toBe(406);
 
-          expect(response.headers['content-type']).toMatch(/^application\/vnd\.api\+json/u);
+          expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
         });
 
         it('answers 415 to a body not sent as JSON:API', async () => {
@@ -145,7 +145,7 @@ describe('content negotiation', () => {
 
           expect(response.status).toBe(200);
 
-          expect(response.headers['content-type']).toMatch(/^application\/vnd\.api\+json/u);
+          expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
         });
 
         it('serves JSON:API to Accept: application/json with plainJsonAsJsonApi', async () => {
@@ -155,7 +155,7 @@ describe('content negotiation', () => {
 
           expect(response.status).toBe(200);
 
-          expect(response.headers['content-type']).toMatch(/^application\/vnd\.api\+json/u);
+          expect(response.headers['content-type']).toBe(JSON_API_MEDIA_TYPE);
         });
       });
 

@@ -11,6 +11,8 @@ Every route under `@JsonApiController` negotiates strictly:
 
 `406` describes what the client can receive, and `415` what it sent. When both fail, JSON:API asks for the most generally applicable `4xx`.
 
+A response is labelled `application/vnd.api+json` and nothing else, data and errors alike. JSON:API [allows no parameter](https://jsonapi.org/format/1.1/#media-type-parameter-rules) other than `ext` and `profile`, so the `charset` Express adds to every body is removed.
+
 ## Relaxing `Accept`
 
 Two `forRoot()` options, both off by default, are for clients that cannot send the JSON:API media type: an API reference UI that tries out a request, a generic JSON client.

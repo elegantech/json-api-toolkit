@@ -39,7 +39,7 @@ describe('JSON:API 1.1 conformance: errors', () => {
 
           expect(response.status).toBe(Number(status));
 
-          expect(response.headers['content-type']).toContain(JSON_API);
+          expect(response.headers['content-type']).toBe(JSON_API);
 
           expect(response.body).toBeJsonApiDocument();
 
