@@ -182,7 +182,7 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 - **`affects:backend`**: the backend that installs the packages has to change code or configuration to keep working, because an option, a decorator or a type is renamed, removed or behaves differently.
 - **`affects:clients`**: a client of the API can receive a different document or status code, or has to send a different request. Deploying the backend does not fix a client that is already released, so check these with whoever maintains the clients.
 
-The pull request carries the label, and so does its issue when the effect is already known there. Neither label applies when nothing that worked changes: a new feature that is opt-in, or a failure that becomes the right response.
+The pull request carries the label and so does every issue it closes, even when the effect comes from the solution and not from what the issue asked for, so that issues filter like pull requests. An issue that is still open takes it as soon as the effect is known. Neither label applies when nothing that worked changes: a new feature that is opt-in, or a failure that becomes the right response.
 
 ## Compatibility matrix
 
