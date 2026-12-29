@@ -1,5 +1,11 @@
 # @elegantech/json-api-core
 
+## 0.9.0
+
+### Bug Fixes
+
+- Add `parseMediaTypes`, which reads the media types of an `Accept` or a `Content-Type` with their parameters, and `findJsonApiContentTypeDefect` and `findJsonApiAcceptDefect`, which say why a request header cannot be taken as the JSON:API media type: a parameter other than `ext` and `profile`, an extension, more than one media type. `includesJsonApiMediaType` still ignores the parameters. ([`8566767`](https://github.com/elegantech/json-api-toolkit/commit/8566767a2625da99d6468a79fa68ff4f8ee599e2))
+
 ## 0.5.1
 
 ### Documentation

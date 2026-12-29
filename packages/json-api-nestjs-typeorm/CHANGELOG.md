@@ -1,5 +1,21 @@
 # @elegantech/json-api-nestjs-typeorm
 
+## 0.9.0
+
+### Bug Fixes
+
+- Refuse the JSON:API media type written with a parameter it does not allow. A body sent as `application/vnd.api+json; charset=utf-8`, or with an `ext`, now answers `415`. An `Accept` whose JSON:API entries all have such a parameter, ask for an extension or are weighed `q=0` answers `406`. They were all served. The `detail` of the error names the parameter, a `profile` is still accepted and ignored, and a `Content-Type` that names two media types answers `415` where it was a server error. ([`8566767`](https://github.com/elegantech/json-api-toolkit/commit/8566767a2625da99d6468a79fa68ff4f8ee599e2))
+
+  Some HTTP clients add `charset=utf-8` to a JSON body on their own, and get the `415` on every write. Remove the parameter in the client, or let the application read past it with `JsonApiModule.forRoot({ negotiation: { ignoreCharset: true } })`: an application does not conform to JSON:API while that option is on.
+
+- Send the JSON:API media type with no `charset` on `@nestjs/platform-express`. Express added `; charset=utf-8` to the `Content-Type` of every response, and JSON:API allows no parameter other than `ext` and `profile`. Data and errors are now labelled `application/vnd.api+json` alone, as they already were on `@nestjs/platform-node`. ([`34e342b`](https://github.com/elegantech/json-api-toolkit/commit/34e342b333dc0827397090b50d915fd86ccde129))
+
+  A client that compared the whole header with the old value compares it with the media type alone.
+
+### Dependencies
+
+- @elegantech/json-api-core@0.9.0
+
 ## 0.8.0
 
 ### Bug Fixes
