@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - apps/docs/**
+      # The site embeds files of `examples/`.
+      - examples/**
       - nub.lock
       - .github/workflows/docs.yml
   workflow_dispatch:

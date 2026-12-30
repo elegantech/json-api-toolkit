@@ -119,7 +119,7 @@ Give it the command itself, not the name of another script (the `"portless": { "
 
 ## Documentation site
 
-`apps/docs` documents the packages for whoever consumes them. It is built with [VitePress](https://vitepress.dev), and the `Docs` workflow publishes it to GitHub Pages on every push to `main` that changes it.
+`apps/docs` documents the packages for whoever consumes them. It is built with [VitePress](https://vitepress.dev), and the `Docs` workflow publishes it to GitHub Pages on every push to `main` that changes it or the `examples/` it embeds.
 
 - **`nub run dev` serves it** at `https://docs.json-api.localhost:1355`, and `nub run build` builds it with the packages. A link to a page that does not exist fails the build.
 - **Where each piece of documentation goes and how a page is written** is in [Writing the documentation](https://elegantech.github.io/json-api-toolkit/contributing/writing-docs), a page of the site itself, so that each convention is shown as it renders ([source](./apps/docs/src/contributing/writing-docs.md)). It covers what goes in an example (one file, its imports, its layout, its highlights), install commands, containers and what a README leaves out.
