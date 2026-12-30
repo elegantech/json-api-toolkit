@@ -32,6 +32,22 @@ Each decorator takes the entity, the name of the relationship and the related en
 
 `addToManyRelationship` links the members that are missing and leaves the ones already there as they are, so repeating the request succeeds.
 
+## A fetch with no resource
+
+A `GET` handler that returns `null` answers `200` with `null` as its primary data, as the related resource of an empty to-one relationship does:
+
+```json
+{
+  "jsonapi": { "version": "1.1" },
+  "data": null,
+  "links": { "self": "/articles/2/author" }
+}
+```
+
+- **A resource that does not exist is still a `404`**: `findOne` throws for it. `null` is for a route that exists and has nothing to return.
+- **`Prefer: return=minimal` has no effect on a `GET`.** It decides what a write answers.
+- **A write whose handler returns nothing still answers `204`.**
+
 ## A controller
 
 `@JsonApiController()` marks the controller, and each handler takes its query and its body through the decorators of the package:
