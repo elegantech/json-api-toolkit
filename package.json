@@ -46,7 +46,7 @@
     "lint:types": "turbo run lint:types",
     "prepare": "is-ci || husky",
     "release:publish": "nub run build && nub publish -r && changeset git-tag",
-    "release:version": "changeset version && node scripts/changelog.mjs",
+    "release:version": "changeset version && node scripts/changelog.mjs && node scripts/since.mjs",
     "test": "turbo run test",
     "test:scripts": "node --test \"scripts/**/*.spec.mjs\""
   },
