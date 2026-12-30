@@ -12,14 +12,23 @@ export interface IHttpRequestInput {
   headers?: Record<string, string>;
 
   body?: unknown;
+
+  /**
+   * As the HTTP adapter parses it.
+   */
+  query?: Record<string, unknown>;
 }
 
 /**
  * A request carrying what the guards and the interceptor read. Content negotiation goes through the `accepts` package,
  * which looks at `headers` only, so it negotiates exactly as it would at runtime.
  */
-export const buildHttpRequest = ({ method = 'GET', headers = {}, body }: IHttpRequestInput = {}): IncomingMessage =>
-  ({ method, headers, query: {}, body }) as unknown as IncomingMessage;
+export const buildHttpRequest = ({
+  method = 'GET',
+  headers = {},
+  body,
+  query = {},
+}: IHttpRequestInput = {}): IncomingMessage => ({ method, headers, query, body }) as unknown as IncomingMessage;
 
 /**
  * An HTTP `ExecutionContext` for a guard, without booting an application. `controller` and `handler` are what the

@@ -16,7 +16,7 @@ Everything else has an entry point of its own:
 | `@elegantech/json-api-nestjs-typeorm/entity` | TypeORM introspection on its own (`isTypeOrmEntityClass`, column and relation metadata), with no base class. |
 | `@elegantech/json-api-nestjs-typeorm/errors` | `JsonApiHttpException`, `JSON_API_ERROR_CODES`, `formatErrorChain`, `JSON_API_SERVER_ERROR_REPORTER` and the error types. |
 | `@elegantech/json-api-nestjs-typeorm/filters` | The five exception filters `JsonApiModule` registers globally. |
-| `@elegantech/json-api-nestjs-typeorm/guards` | `JsonApiIncomingHeadersGuard`, `ProducesGuard`. |
+| `@elegantech/json-api-nestjs-typeorm/guards` | `JsonApiIncomingHeadersGuard`, `JsonApiQueryParametersGuard`, `ProducesGuard`. |
 | `@elegantech/json-api-nestjs-typeorm/interceptors` | `JsonApiInterceptor`. |
 | `@elegantech/json-api-nestjs-typeorm/pipes` | `JsonApiValidationPipe`. |
 | `@elegantech/json-api-nestjs-typeorm/query` | `buildFindManyOptions`, `buildFindOneOptions`, `scopeWhere`, `andScopes`, `RowScope`. |

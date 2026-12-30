@@ -214,7 +214,7 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(body.errors).toMatchObject([{ source: { parameter: 'include' } }]);
         });
 
-        it.fails('answers 400 where it is not supported (#50)', async () => {
+        it('answers 400 where it is not supported', async () => {
           const { status } = await api.get('/articles/1/relationships/tags?include=tags');
 
           expect(status).toBe(400);
@@ -288,7 +288,7 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(body.errors).toMatchObject([{ source: { parameter: 'sort' } }]);
         });
 
-        it.fails('answers 400 where it is not supported (#50)', async () => {
+        it('answers 400 where it is not supported', async () => {
           const { status } = await api.get('/articles/1?sort=title');
 
           expect(status).toBe(400);
@@ -365,16 +365,20 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
       });
 
       describe('query-parameters-custom', () => {
-        it.fails('answers 400 to a parameter it does not know (#50)', async () => {
-          const { status } = await api.get('/articles?foo=1');
+        it('answers 400 to a parameter it does not know', async () => {
+          const { status, body } = await api.get('/articles?foo=1');
 
           expect(status).toBe(400);
+
+          expect(body.errors).toMatchObject([{ status: '400', source: { parameter: 'foo' } }]);
         });
 
-        it.fails('answers 400 to it on a relationship too (#50)', async () => {
-          const { status } = await api.get('/articles/1/relationships/tags?foo=1');
+        it('answers 400 to it on a relationship too', async () => {
+          const { status, body } = await api.get('/articles/1/relationships/tags?foo=1');
 
           expect(status).toBe(400);
+
+          expect(body.errors).toMatchObject([{ status: '400', source: { parameter: 'foo' } }]);
         });
       });
     });

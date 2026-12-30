@@ -17,6 +17,8 @@ import type { IJsonApiError } from '@elegantech/json-api-core';
 
 import { JSON_API_RAW_BODY_METADATA } from '#/constants.js';
 import { isJsonApiRawBodySchema } from '#/decorators/json-api-raw-body.decorator.js';
+import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
+import { buildUnsupportedQueryParameterError } from '#/errors/unsupported-query-parameter.js';
 import {
   detectValidationLocation,
   mapStandardSchemaIssuesToJsonApiErrors,
@@ -66,6 +68,23 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
 const PRIMITIVE_METATYPES = new Set<unknown>([String, Boolean, Number, Array, Object]);
 
 /**
+ * The code class-validator gives to a member the class does not declare.
+ */
+const WHITELIST_CODE = 'whitelistValidation';
+
+/**
+ * A query parameter the class does not declare is one the endpoint does not support, which JSON:API answers with a
+ * `400`: an unknown one, or one of its own that is out of place, such as `sort` for a single resource. The others stay
+ * as they are: a parameter the endpoint reads, with a value that is wrong.
+ */
+const refuseUnsupportedParameters = (errors: IJsonApiError[]): IJsonApiError[] =>
+  errors.map((error) =>
+    error.code === WHITELIST_CODE && error.source !== undefined && 'parameter' in error.source
+      ? buildUnsupportedQueryParameterError(error.source.parameter)
+      : error
+  );
+
+/**
  * The answer to a document with `errors`, whose constraints may have given them a status other than the validation one.
  *
  * A document meant for another endpoint is a conflict and nothing else: whatever more it gets wrong was judged against
@@ -81,7 +100,10 @@ const buildException = (errors: IJsonApiError[]): HttpException => {
 
   const forbidden = errors.filter((error) => error.status === String(HttpStatus.FORBIDDEN));
 
-  if (forbidden.length === 0) {
+  // By its code and not by its status, which `errorStatus` can make every error of a validation carry.
+  const unsupported = errors.filter((error) => error.code === JSON_API_ERROR_CODES.UNSUPPORTED_QUERY_PARAMETER);
+
+  if (forbidden.length === 0 && unsupported.length === 0) {
     return new UnprocessableEntityException({ errors });
   }
 
@@ -184,8 +206,11 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
     const delegate = new ValidationPipe({
       ...this.baseOptions,
-      exceptionFactory: (validationErrors: ValidationError[] = []): HttpException =>
-        buildException(mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody })),
+      exceptionFactory: (validationErrors: ValidationError[] = []): HttpException => {
+        const errors = mapToJsonApiErrors(validationErrors, where, this.jsonApiStatus, { rawBody });
+
+        return buildException(where === 'query' ? refuseUnsupportedParameters(errors) : errors);
+      },
     });
 
     const body = isDocument

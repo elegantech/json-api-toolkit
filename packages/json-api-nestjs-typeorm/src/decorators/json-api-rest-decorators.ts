@@ -1,4 +1,4 @@
-import { applyDecorators, Delete, Get, Patch, Post, SetMetadata } from '@nestjs/common';
+import { applyDecorators, Delete, Get, Patch, Post, SetMetadata, UseGuards } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCreatedResponse,
@@ -31,6 +31,7 @@ import {
 import { getJsonApiResourceObjectDto } from '#/dto/json-api-dto-factory.js';
 import { documentPlainResourceFields } from '#/dto/json-api-field-documentation.js';
 import { isTypeOrmEntityClass } from '#/entity/entity-introspection.js';
+import { JsonApiQueryParametersGuard } from '#/guards/json-api-query-parameters.guard.js';
 import { getJsonApiResourceMetadata, getJsonApiResourceType } from '#/utils/json-api-resource-type.js';
 
 import { buildAlert } from './api-operation-extras.decorator.js';
@@ -371,8 +372,9 @@ const resolveNestingNote = (
   return '';
 };
 
+// Every route of this file is a JSON:API one, so each refuses the query parameters its handler does not read.
 const operationMetadata = (operation: JsonApiOperation): MethodDecorator =>
-  SetMetadata(JSON_API_OPERATION_METADATA, operation);
+  applyDecorators(SetMetadata(JSON_API_OPERATION_METADATA, operation), UseGuards(JsonApiQueryParametersGuard));
 
 type JsonApiCrudOperation = Extract<
   JsonApiOperation,
