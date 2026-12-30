@@ -134,10 +134,11 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 
 - **It stands alone in a list of changes.** When the detail does not fit meaningfully, the summary generalizes and the body gives the detail.
 - **It completes "If applied, this commit will …"** ([the imperative test](https://cbea.ms/git-commit/#imperative)): every type but `fix` starts with an imperative verb.
-- **A `fix` names the defect with a noun phrase**, because the type already supplies the verb: what was failing, as seen by whoever hit it. It never names the solution nor narrates in the past tense; how it is fixed goes in the body.
+- **A `fix` names the defect with a noun phrase**, because the type already supplies the verb: what was failing, as seen by whoever hit it, in words that cannot be taken for the new behavior. It never names the solution nor narrates in the past tense; how it is fixed goes in the body.
 - **Headline style:** no articles that add nothing.
 
-- ✅ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix`
+- ✅ `fix(nestjs-typeorm): wrong status for a method under a global prefix`
+- ❌ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix` (could be the new behavior)
 - ❌ `fix(nestjs-typeorm): read the global prefix in the 405 check` (names the solution)
 - ❌ `fix(nestjs-typeorm): 405 was answered as 404 under a global prefix` (narrates in the past)
 
