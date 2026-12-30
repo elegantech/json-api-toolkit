@@ -1,5 +1,15 @@
 # @elegantech/json-api-testing
 
+## 0.11.1
+
+### Documentation
+
+- State the version that added each exported declaration with `@since` in its docblock, so an editor shows it where the declaration is used. A member added after its declaration, such as an option of the module or an error code, carries its own. ([`34d8b8f`](https://github.com/elegantech/json-api-toolkit/commit/34d8b8f9dfe16242cba01784b411d907600bc500))
+
+### Dependencies
+
+- @elegantech/json-api-core@0.11.1
+
 ## 0.9.0
 
 ### Dependencies
