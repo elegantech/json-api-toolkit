@@ -130,6 +130,24 @@ const scopeAllowedForType: SyncRule = ({ scope, type }) => {
   ];
 };
 
+/**
+ * A number at the start of a summary: `404 instead of 405 …`, `3 queries for …`.
+ */
+const OPENS_WITH_NUMBER = /^\d/u;
+
+/**
+ * The summary of a `fix` names what was failing in words. One that opens with a number, most often a status code, gives
+ * a value and not what was wrong with it, so it can be read as what the commit leaves. That is the one form of the
+ * mistake a summary shows by its shape: the rest is for whoever reviews.
+ */
+const fixSubjectOpensWithWords: SyncRule = ({ type, subject }) => {
+  if (type === 'fix' && OPENS_WITH_NUMBER.test(subject ?? '')) {
+    return [false, 'the summary of a "fix" names the defect in words, and does not open with a number'];
+  }
+
+  return [true, ''];
+};
+
 const config: UserConfig = {
   extends: ['@commitlint/config-conventional'],
   plugins: [
@@ -137,6 +155,7 @@ const config: UserConfig = {
       rules: {
         'scope-matches-path': scopeMatchesPath,
         'scope-allowed-for-type': scopeAllowedForType,
+        'fix-subject-opens-with-words': fixSubjectOpensWithWords,
       },
     },
   ],
@@ -147,6 +166,7 @@ const config: UserConfig = {
     'scope-enum': [2, 'always', [...Object.keys(SCOPED_PATHS), ...EXTRA_SCOPES, ...Object.keys(TOOL_SCOPE_TYPES)]],
     'scope-matches-path': [2, 'always'],
     'scope-allowed-for-type': [2, 'always'],
+    'fix-subject-opens-with-words': [2, 'always'],
   },
 };
 

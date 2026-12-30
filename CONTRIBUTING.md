@@ -138,7 +138,7 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 - **Headline style:** no articles that add nothing.
 
 - ✅ `fix(nestjs-typeorm): wrong status for a method under a global prefix`
-- ❌ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix` (could be the new behavior)
+- ❌ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix` (could be the new behavior; commitlint refuses a number at the start)
 - ❌ `fix(nestjs-typeorm): read the global prefix in the 405 check` (names the solution)
 - ❌ `fix(nestjs-typeorm): 405 was answered as 404 under a global prefix` (narrates in the past)
 
