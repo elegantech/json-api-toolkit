@@ -1,5 +1,11 @@
 # @elegantech/json-api-testing
 
+## 0.9.0
+
+### Dependencies
+
+- @elegantech/json-api-core@0.9.0
+
 ## 0.5.1
 
 ### Documentation
