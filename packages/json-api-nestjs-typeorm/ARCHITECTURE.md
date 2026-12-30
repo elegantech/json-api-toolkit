@@ -72,6 +72,14 @@ A path becomes one nested object per name, and `class-transformer`, the validati
 
 JSON:API allows no parameter on its media type other than `ext` and `profile`, and Express adds `charset=utf-8` to every string body inside `res.send()`: after the interceptor and the filters have set the header, with nothing of this package left to run. `sendWithoutCharset` therefore wraps `writeHead` on the response, which Node calls even when a response just ends, and removes the parameter there. The interceptor asks for it on what it formats and `replyWithErrors` on every errors document; a route under `@Produces()` is never touched, and neither is a response that ends up labelled with another media type.
 
+## Query parameters a route does not read: two places refuse them
+
+JSON:API answers `400` to a query parameter an endpoint does not support, and `422` is for one it reads with a value that is wrong. Which of the two a parameter is depends on what the handler declares, so two places decide.
+
+**`JsonApiValidationPipe`, for a handler that takes the whole query.** Its class lists the parameters, and class-validator reports the others as members that should not exist. For a query, the pipe turns those into `json-api/UNSUPPORTED_QUERY_PARAMETER`. The exception is a `400` when any error has that code: it is told by its code and not by its status, because `errorStatus` can give every error of a validation a status of the application's choice.
+
+**`JsonApiQueryParametersGuard`, for the rest.** A handler with no `@Query()` was reached by no pipe, and its route ignored every parameter. The guard reads the arguments NestJS recorded for the handler: none means every parameter is refused, and `@Query('name')` ones mean those names are read. An argument that takes the whole query sends the question back to the pipes. The route decorators attach it next to the operation metadata, so a route gets it with or without `@JsonApiController` and `JsonApiModule`. It names the metadata key and the kind of a query argument itself, instead of importing them from inside `@nestjs/common`, and a spec checks both against the ones of NestJS.
+
 ## Include paths: a length limit, no cycle detection
 
 `buildRelations` loads every path a client writes, also one that returns to a resource type it has been through: `author.articles`, or the `parent` of a category. Such a path leads to other resources, and the document can hold them, because the serializer tells the resources of `included` apart by type and id and has seen the primary data first.

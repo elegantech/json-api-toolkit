@@ -6,6 +6,7 @@ Invalid input never reaches the database to come back as a `500`, and a write is
 | --- | --- | --- |
 | names a field or a relation the resource does not have, or does not let clients filter or sort by | `400` |  |
 | spells a `filter` parameter with a name the specification does not allow | `400` |  |
+| has a query parameter the route [does not read](/nestjs/query-parameters#what-is-refused) | `400` | `json-api/UNSUPPORTED_QUERY_PARAMETER` |
 | leaves out a filter the route requires | `400`, or `403` | `json-api/REQUIRED_FILTER` |
 | creates a resource and names its `id` | `403` | `json-api/CLIENT_GENERATED_ID` |
 | sets a field the resource serves and clients cannot write | `403` | `json-api/READ_ONLY_FIELD` |
@@ -55,6 +56,7 @@ expect(response.body).toHaveJsonApiErrors([
 | `json-api/READ_ONLY_FIELD` | `403` | A document sets a field the resource serves and clients cannot write. |
 | `json-api/RELATED_RESOURCE_NOT_FOUND` | `404` | A write links to a resource that does not exist. |
 | `json-api/RESOURCE_ID_MISMATCH` | `409` | An update carries an `id` that is not the one of its resource. |
+| `json-api/UNSUPPORTED_QUERY_PARAMETER` | `400` | The query has a parameter the route does not read. |
 | `json-api/UNSUPPORTED_LOCAL_ID` | `422` | A relationship names a resource by its `lid`, without its `id`. |
 | `json-api/REQUIRED_RELATIONSHIP` | `422` | A `PATCH` unlinks a relationship the resource requires. |
 

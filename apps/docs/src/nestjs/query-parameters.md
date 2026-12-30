@@ -43,8 +43,15 @@ findAll(
 | names a field or a relation the resource does not have                                    | `400`   |
 | filters or sorts by a field the resource [does not let clients use](/nestjs/field-access) | `400`   |
 | includes a path of more than three relationships, such as `a.b.c.d`                       | `400`   |
+| has a parameter the route does not read                                                   | `400`   |
 | filters with an operator the type of the column does not take                             | `422`   |
 | filters with a [value the column cannot hold](/nestjs/filtering#values-that-are-refused)  | `422`   |
+
+A parameter the route does not read is one it does not know, or one of JSON:API that is out of place there: `sort` for one resource, `include` for a relationship. The error names it in `source.parameter`, with the code `json-api/UNSUPPORTED_QUERY_PARAMETER`.
+
+- **A route reads what its handler declares.** With `@JsonApiCollectionQueryParams()`, `@JsonApiResourceQueryParams()` or a `@Query()` of its own class, the class says which parameters there are.
+- **A handler that declares no query reads none**, so its route answers `400` to any parameter. One that declares `@Query('name')` reads the ones it names.
+- **A parameter the route reads, with a value that is wrong, is still a `422`**: `page[size]=abc`.
 
 ## Pagination
 

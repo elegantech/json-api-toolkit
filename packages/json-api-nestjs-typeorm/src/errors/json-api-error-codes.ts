@@ -17,6 +17,12 @@ export const JSON_API_ERROR_CODES = {
   REQUIRED_FILTER: 'json-api/REQUIRED_FILTER',
 
   /**
+   * A query parameter the endpoint does not read (`400`): one it does not know, or one of JSON:API it does not support
+   * there, such as `sort` for a single resource or `include` for a relationship. `source.parameter` names it.
+   */
+  UNSUPPORTED_QUERY_PARAMETER: 'json-api/UNSUPPORTED_QUERY_PARAMETER',
+
+  /**
    * An update whose `data.id` is not the id of the resource it updates (`409`); `source.pointer` is `/data/id`.
    */
   RESOURCE_ID_MISMATCH: 'json-api/RESOURCE_ID_MISMATCH',

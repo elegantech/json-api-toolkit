@@ -49,10 +49,13 @@ describe('JsonApiQueryParamsPipe', () => {
       );
     });
 
-    it('refuses a parameter the DTO does not declare', async () => {
-      await expect(pipe.transform({ tenant: TENANT }, query(metatype))).rejects.toBeInstanceOf(
-        UnprocessableEntityException
-      );
+    it('refuses a parameter the DTO does not declare, as one the endpoint does not support', async () => {
+      await expect(pipe.transform({ tenant: TENANT }, query(metatype))).rejects.toMatchObject({
+        status: 400,
+        response: {
+          errors: [{ status: '400', code: 'json-api/UNSUPPORTED_QUERY_PARAMETER', source: { parameter: 'tenant' } }],
+        },
+      });
     });
   });
 
@@ -67,9 +70,10 @@ describe('JsonApiQueryParamsPipe', () => {
   it('validates a single resource against the DTO it is given', async () => {
     const single = new JsonApiQueryParamsPipe(JsonApiSingleQueryParamsDto);
 
-    await expect(single.transform({ page: { size: '2' } }, query(Object))).rejects.toBeInstanceOf(
-      UnprocessableEntityException
-    );
+    await expect(single.transform({ page: { size: '2' } }, query(Object))).rejects.toMatchObject({
+      status: 400,
+      response: { errors: [{ source: { parameter: 'page' } }] },
+    });
   });
 
   // Nothing else reads the filter when the application does not import `JsonApiModule`.

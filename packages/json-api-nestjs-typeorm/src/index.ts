@@ -20,7 +20,7 @@
  * | `/utils`        | `Nested`, `NestedArray`, `buildMeta`, `buildOpenEndedPageMeta`, `mapToJsonApiErrors`, `assertResolvableId`, `assertRequiredFilters`, …                         |
  * | `/errors`       | `JsonApiHttpException`, `formatErrorChain`, `JSON_API_SERVER_ERROR_REPORTER` + `IJsonApiError`, `IJsonApiErrorsResponse`, `IJsonApiErrorSource`                |
  * | `/filters`      | the five exception filters registered globally by `JsonApiModule`                                                                                              |
- * | `/guards`       | `JsonApiIncomingHeadersGuard`, `ProducesGuard`                                                                                                                 |
+ * | `/guards`       | `JsonApiIncomingHeadersGuard`, `JsonApiQueryParametersGuard`, `ProducesGuard`                                                                                  |
  * | `/interceptors` | `JsonApiInterceptor`                                                                                                                                           |
  * | `/pipes`        | `JsonApiValidationPipe`                                                                                                                                        |
  * | `/query`        | `buildFindManyOptions`, `buildFindOneOptions`, `scopeWhere`, `andScopes`, `RowScope`                                                                           |
