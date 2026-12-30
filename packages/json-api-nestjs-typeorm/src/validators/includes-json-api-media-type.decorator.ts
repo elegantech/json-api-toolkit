@@ -11,6 +11,9 @@ import { includesJsonApiMediaType, JSON_API_MEDIA_TYPE } from '@elegantech/json-
 // Facade parity: the pure predicate lives in @elegantech/json-api-core.
 export { includesJsonApiMediaType } from '@elegantech/json-api-core';
 
+/**
+ * @since 0.1.0
+ */
 @ValidatorConstraint({ async: false, name: 'includesJsonApiMediaType' })
 export class IncludesJsonApiMediaTypeConstraint implements ValidatorConstraintInterface {
   validate(value: unknown, _arguments_: ValidationArguments): boolean {
@@ -30,6 +33,9 @@ export class IncludesJsonApiMediaTypeConstraint implements ValidatorConstraintIn
   }
 }
 
+/**
+ * @since 0.1.0
+ */
 export function IncludesJsonApiMediaType(validationOptions: ValidationOptions = {}): PropertyDecorator {
   return (target, propertyKey) => {
     registerDecorator({

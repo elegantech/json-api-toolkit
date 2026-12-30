@@ -2,6 +2,9 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, UnprocessableEntityExc
 
 import { replyWithErrors } from './reply-with-errors.js';
 
+/**
+ * @since 0.1.0
+ */
 @Catch(UnprocessableEntityException)
 export class JsonApiUnprocessableEntityExceptionFilter implements ExceptionFilter<UnprocessableEntityException> {
   catch(exception: UnprocessableEntityException, host: ArgumentsHost): void {

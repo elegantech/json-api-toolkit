@@ -4,11 +4,15 @@ import { DEFAULT_PAGE_SIZE } from '#/constants.js';
 
 /**
  * Component schema name for the JSON:API `page[number]` query parameter.
+ *
+ * @since 0.1.0
  */
 export const JSON_API_PAGE_NUMBER_SCHEMA_NAME = 'JsonApiPageNumber';
 
 /**
  * Component schema name for the JSON:API `page[size]` query parameter.
+ *
+ * @since 0.1.0
  */
 export const JSON_API_PAGE_SIZE_SCHEMA_NAME = 'JsonApiPageSize';
 
@@ -17,11 +21,15 @@ export const JSON_API_PAGE_SIZE_SCHEMA_NAME = 'JsonApiPageSize';
  * Endpoints reference it for their error responses via {@link jsonApiErrorsResponseReference}. (Component names follow
  * the no-`I`-prefix convention used by the other registered schemas, e.g. `JsonApiPageNumber`; the matching TS type is
  * `IJsonApiErrorsResponse`.)
+ *
+ * @since 0.1.0
  */
 export const JSON_API_ERRORS_RESPONSE_SCHEMA_NAME = 'JsonApiErrorsResponse';
 
 /**
  * OpenAPI `$ref` to the shared {@link JSON_API_ERRORS_RESPONSE_SCHEMA_NAME} component.
+ *
+ * @since 0.1.0
  */
 export const jsonApiErrorsResponseReference = (): { $ref: string } => ({
   $ref: `#/components/schemas/${JSON_API_ERRORS_RESPONSE_SCHEMA_NAME}`,
@@ -31,6 +39,8 @@ export const jsonApiErrorsResponseReference = (): { $ref: string } => ({
  * Registers the reusable JSON:API component schemas (pagination parameters + the error envelope) into an OpenAPI
  * document. Call once, right after `SwaggerModule.createDocument`, so endpoints can `$ref` the shared shapes instead of
  * inlining them.
+ *
+ * @since 0.1.0
  */
 export const registerJsonApiSchemas = (document: OpenAPIObject): void => {
   document.components ??= {};

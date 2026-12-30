@@ -7,6 +7,8 @@ import type { RelationMetadata } from 'typeorm/metadata/RelationMetadata.js';
  * `RelationQueryBuilder.add` does so for a one-to-many, where it writes the foreign key of each member. For a
  * many-to-many it inserts into the junction table and fails on a link that exists, with no option to skip it: hence the
  * insert below.
+ *
+ * @internal
  */
 export const linkToManyMembers = async (
   manager: EntityManager,

@@ -2,26 +2,36 @@ import { type FilterOp, isOperatorObject, isPlainObject } from '@elegantech/json
 
 /**
  * Scalar filter value; numbers and booleans are stringified on serialization.
+ *
+ * @since 0.1.0
  */
 export type FilterScalar = string | number | boolean;
 
 /**
  * Value accepted by a filter operator; array values (`$in`, `$between`, `$arrayContains`, ...) join with commas.
+ *
+ * @since 0.1.0
  */
 export type FilterOperatorValue = FilterScalar | Array<string | number>;
 
 /**
  * Operator map for a single field, e.g. `{ $gte: 18, $lt: 65 }`.
+ *
+ * @since 0.1.0
  */
 export type FilterOperatorMap = Partial<Record<FilterOp, FilterOperatorValue>>;
 
 /**
  * A field filter: a scalar shorthand for equality, or an operator map.
+ *
+ * @since 0.1.0
  */
 export type FilterValue = FilterScalar | FilterOperatorMap;
 
 /**
  * Filters for a set of fields, allowing one relation-nesting level (`{ author: { name: { $ilike: 'jane' } } }`).
+ *
+ * @since 0.1.0
  */
 export type FilterFields = Record<string, FilterValue | Record<string, FilterValue>>;
 
@@ -31,6 +41,8 @@ export type FilterFields = Record<string, FilterValue | Record<string, FilterVal
  *
  * The index signature includes the `$or` group type (instead of intersecting `FilterFields` with a `$or`-only member)
  * so object literals with `$or` remain directly assignable.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiFilter {
   [field: string]: FilterValue | Record<string, FilterValue> | FilterFields[] | undefined;
@@ -40,6 +52,8 @@ export interface JsonApiFilter {
 
 /**
  * Typed representation of a JSON:API query string in the Elegant toolkit dialect.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiQuery {
   filter?: JsonApiFilter;
@@ -119,6 +133,8 @@ const appendFilter = (parts: string[], { $or = [], ...fields }: JsonApiFilter): 
  *
  * Keys and values are percent-encoded with `encodeURIComponent`, keeping the structural `[`/`]` of the key path and the
  * commas joining list values literal.
+ *
+ * @since 0.1.0
  *
  * @returns `''` when the query is empty, otherwise a string starting with `?`.
  */

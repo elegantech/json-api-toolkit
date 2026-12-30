@@ -54,6 +54,9 @@ const fieldFromMessage = (message: string): string => {
   return field.replaceAll('.', '/');
 };
 
+/**
+ * @since 0.1.0
+ */
 @Catch(BadRequestException)
 export class JsonApiBadRequestExceptionFilter implements ExceptionFilter<BadRequestException> {
   catch(exception: BadRequestException, host: ArgumentsHost): void {

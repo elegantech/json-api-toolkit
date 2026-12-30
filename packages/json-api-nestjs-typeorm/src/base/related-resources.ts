@@ -9,6 +9,8 @@ type RelationshipLinkage = IJsonApiResourceRelationshipData | IJsonApiResourceRe
 
 /**
  * A resource the request document links to.
+ *
+ * @internal
  */
 export interface IRelatedReference {
   relationshipName: string;
@@ -25,12 +27,17 @@ export interface IRelatedReference {
  */
 const FOREIGN_KEY_VIOLATION = '23503';
 
+/**
+ * @internal
+ */
 export const isRelationshipLinkage = (value: unknown): value is { data: RelationshipLinkage } =>
   value !== null && typeof value === 'object' && 'data' in value;
 
 /**
  * The resources one linkage names. `pointer` is where the linkage is in the document. An identifier without an id is
  * left out: refusing it is up to whoever applies the linkage.
+ *
+ * @internal
  */
 export const linkageReferences = (
   relationshipName: string,
@@ -46,6 +53,8 @@ export const linkageReferences = (
 
 /**
  * The resources the `relationships` of a resource object name.
+ *
+ * @internal
  */
 export const relationshipsReferences = (relationships: Record<string, unknown> | undefined): IRelatedReference[] =>
   Object.entries(relationships ?? {}).flatMap(([name, value]) =>
@@ -59,6 +68,9 @@ export const relationshipsReferences = (relationships: Record<string, unknown> |
 const isFailedQuery = (error: unknown): error is Error & { driverError: unknown } =>
   error instanceof Error && error.name === 'QueryFailedError' && 'driverError' in error;
 
+/**
+ * @internal
+ */
 export const isForeignKeyViolation = (error: unknown): boolean => {
   if (!isFailedQuery(error)) {
     return false;
@@ -87,6 +99,8 @@ const findRelation = (
  * - Those whose own row holds the foreign key: the members of a one-to-many, and a one-to-one seen from the side that
  *   does not own it. Linking them updates that row, and an update that matches none is not an error.
  * - Those of a relation that cascades inserts, where TypeORM creates the missing resource when it saves a new entity.
+ *
+ * @internal
  */
 export const uncheckedReferences = (
   manager: EntityManager,
@@ -110,6 +124,8 @@ const canHoldId = (manager: EntityManager, related: EntityMetadata | undefined, 
  * Whether a write failed for something a missing resource explains: a foreign key, or an id among `references` that the
  * key of its resource could not hold. The ids decide the second, because an attribute out of range fails with the same
  * SQLSTATE.
+ *
+ * @internal
  */
 export const isRefusedLink = (
   error: unknown,
@@ -127,6 +143,8 @@ export const isRefusedLink = (
 /**
  * Which of `references` name a resource that does not exist. A soft-deleted one does: its row satisfies the foreign
  * key.
+ *
+ * @internal
  */
 export const findMissingReferences = async (
   manager: EntityManager,

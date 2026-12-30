@@ -1,5 +1,8 @@
 import { DECORATORS } from '@nestjs/swagger';
 
+/**
+ * @since 0.1.0
+ */
 export interface IApiOperationExtrasOptions {
   /**
    * Appends a paragraph to the existing `ApiOperation` description.
@@ -24,11 +27,15 @@ export interface IApiOperationExtrasOptions {
 
 /**
  * Alert kinds the docs UI renders from GitHub-flavoured markdown alerts.
+ *
+ * @since 0.1.0
  */
 export type ScalarAlertType = 'note' | 'tip' | 'important' | 'warning' | 'caution' | 'success';
 
 /**
  * Builds a docs-UI alert block (GitHub-flavoured `> [!kind]` markdown).
+ *
+ * @since 0.1.0
  */
 export const buildAlert = (kind: ScalarAlertType, message: string, title?: string): string => {
   const heading = title ?? kind.toUpperCase();
@@ -47,6 +54,8 @@ const resolveMessage = (value: boolean | string | undefined, fallback: string): 
 /**
  * Alert blocks for the operation lifecycle flags — shared by {@link ApiOperationExtras} and the `JsonApiXxx` route
  * decorators.
+ *
+ * @since 0.1.0
  */
 export const buildOperationAlerts = (
   options: Pick<IApiOperationExtrasOptions, 'deprecated' | 'experimental' | 'temporal'>
@@ -91,6 +100,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * Decorators apply bottom-to-top: place this one ABOVE whatever sets the base description (`@ApiOperation`, or a
  * `@JsonApiXxx` route decorator) so it can append to it. To replace the description entirely instead, use a plain
  * `@ApiOperation` above the route decorator.
+ *
+ * @since 0.1.0
  */
 export const ApiOperationExtras = (options: IApiOperationExtrasOptions = {}): MethodDecorator => {
   return (_target, _propertyKey, descriptor) => {

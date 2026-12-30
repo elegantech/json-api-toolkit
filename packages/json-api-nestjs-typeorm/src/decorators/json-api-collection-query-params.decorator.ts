@@ -12,6 +12,8 @@ import { JsonApiCollectionQueryParamsPipe } from '#/pipes/json-api-query-params.
  *
  * When the class of the parameter is missing from its metadata, because it was imported as a type or the build emits
  * none, the query is validated against `JsonApiQueryParamsDto`. A subclass with validators of its own is used as is.
+ *
+ * @since 0.1.0
  */
 export const JsonApiCollectionQueryParams = <TEntity extends object>(
   _entity: ResourceClass<TEntity>

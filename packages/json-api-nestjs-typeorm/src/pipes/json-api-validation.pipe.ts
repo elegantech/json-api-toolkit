@@ -27,6 +27,9 @@ import {
 } from '#/utils/json-api-errors-mapper.js';
 import { dropIgnoredMembers, isJsonApiDocument } from '#/utils/json-api-members.js';
 
+/**
+ * @since 0.1.0
+ */
 export interface IJsonApiValidationOptions extends ValidationPipeOptions {
   /**
    * The `status` member each JSON:API error object carries. Defaults to 422.
@@ -61,6 +64,8 @@ export interface IJsonApiValidationOptions extends ValidationPipeOptions {
    * Turn it on where a client is being developed, to catch such mistakes. An application does not conform to JSON:API
    * while it is on. It is about the documents this package generates; what `attributes` and `relationships` name is
    * checked either way, and the @-members are ignored either way.
+   *
+   * @since 0.6.0
    */
   refuseUnknownMembers?: boolean;
 }
@@ -121,6 +126,9 @@ const buildException = (errors: IJsonApiError[]): HttpException => {
 const getStandardSchema = (metadata: ArgumentMetadata): StandardSchemaV1 | undefined =>
   (metadata as { schema?: StandardSchemaV1 }).schema;
 
+/**
+ * @since 0.1.0
+ */
 @Injectable()
 export class JsonApiValidationPipe extends ValidationPipe {
   private readonly jsonApiStatus: HttpStatus;
@@ -131,6 +139,8 @@ export class JsonApiValidationPipe extends ValidationPipe {
 
   /**
    * See {@link IJsonApiValidationOptions.refuseUnknownMembers}.
+   *
+   * @since 0.6.0
    */
   readonly refusesUnknownMembers: boolean;
 

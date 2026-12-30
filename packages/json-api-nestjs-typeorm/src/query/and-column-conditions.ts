@@ -11,6 +11,8 @@ const asOperator = (condition: unknown): FindOperator<unknown> =>
  * Two conditions on one column as the single `where` value TypeORM takes per key, met only by a row that meets both:
  * `And(current, next)`, flattened when `current` already is an `And`, so each further condition extends the list
  * instead of nesting it.
+ *
+ * @internal
  */
 export const andColumnConditions = (current: unknown, next: unknown): FindOperator<unknown> => {
   const operands =

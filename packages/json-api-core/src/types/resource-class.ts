@@ -7,6 +7,8 @@
  *
  * Allows abstract constructors because dynamic DTO factories may produce an abstract base whose subclasses are concrete
  * at runtime.
+ *
+ * @since 0.1.0
  */
 export type ResourceClass<T extends object = object> = abstract new (...args: never[]) => T;
 
@@ -15,5 +17,7 @@ export type ResourceClass<T extends object = object> = abstract new (...args: ne
  *
  * Allows abstract constructors because dynamic DTO bundles handle abstract bases and their runtime subclasses uniformly
  * — at runtime they're all concrete, the `abstract` modifier only exists at the type level.
+ *
+ * @since 0.1.0
  */
 export type ClassType<T = unknown> = abstract new (...args: never[]) => T;

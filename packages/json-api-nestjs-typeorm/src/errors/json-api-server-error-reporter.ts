@@ -12,6 +12,8 @@ import type { ArgumentsHost } from '@nestjs/common';
  * provider scoped to a feature module is not visible to them. With no provider the filter behaves exactly as before —
  * which is what keeps this package free of any error-tracking dependency while still giving the application a seam for
  * one.
+ *
+ * @since 0.1.0
  */
 export const JSON_API_SERVER_ERROR_REPORTER = 'JSON_API_SERVER_ERROR_REPORTER';
 
@@ -21,6 +23,8 @@ export const JSON_API_SERVER_ERROR_REPORTER = 'JSON_API_SERVER_ERROR_REPORTER';
  *
  * Called synchronously while the response is being formed: an implementation that does real I/O should not block on it,
  * and must not throw — a reporter that fails would replace the error the client was about to receive.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiServerErrorReporter {
   report(exception: unknown, status: number, host: ArgumentsHost): void;

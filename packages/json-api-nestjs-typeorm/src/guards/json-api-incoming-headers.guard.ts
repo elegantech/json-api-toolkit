@@ -104,6 +104,9 @@ const describeDefect = (
   meta: { value },
 });
 
+/**
+ * @since 0.1.0
+ */
 export class JsonApiIncomingHeadersDto {
   @IncludesJsonApiMediaType({ groups: ['WITH_BODY'] })
   @IsOptional({
@@ -131,6 +134,8 @@ export class JsonApiIncomingHeadersDto {
  * A JSON:API body that reaches it unparsed throws a plain `Error` naming the missing parser, which the global filter
  * answers as a `500` and logs: the application is misconfigured, the request is not malformed. Left to validation, the
  * missing document would answer `422` and blame the client.
+ *
+ * @since 0.1.0
  */
 @Injectable()
 export class JsonApiIncomingHeadersGuard implements CanActivate {

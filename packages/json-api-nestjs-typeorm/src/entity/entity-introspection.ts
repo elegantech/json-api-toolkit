@@ -19,6 +19,8 @@ import type { ClassType, ResourceClass } from '@elegantech/json-api-core';
  * Walks the prototype chain of `entity` and returns every class in it (exclusive of `Function.prototype`). Used by
  * metadata lookups so an inherited `@Column` declared on a parent class is still discovered by
  * `getMetadataArgsStorage()` filters.
+ *
+ * @since 0.1.0
  */
 export const entityHierarchy = (entity: ClassType<object>): Set<ClassType<object>> => {
   const hierarchy = new Set<ClassType<object>>([entity]);
@@ -37,6 +39,8 @@ export const entityHierarchy = (entity: ClassType<object>): Set<ClassType<object
 /**
  * Property names of every `@Column` declared on `entity` or any of its ancestors. Deduplicated. Order matches the
  * declaration order TypeORM recorded in its metadata args storage.
+ *
+ * @since 0.1.0
  */
 export const getEntityColumnKeys = <TEntity extends object>(
   entity: ClassType<TEntity>
@@ -55,6 +59,8 @@ export const getEntityColumnKeys = <TEntity extends object>(
 /**
  * Raw `RelationMetadataArgs[]` for every relation declared on `entity` or its ancestors. Use this when you need access
  * to relation flags (`relationType`, `options.eager`, `options.cascade`, …).
+ *
+ * @since 0.1.0
  */
 export const getEntityRelationsMetadata = (entity: ClassType<object>): RelationMetadataArgs[] => {
   const hierarchy = entityHierarchy(entity);
@@ -67,6 +73,8 @@ export const getEntityRelationsMetadata = (entity: ClassType<object>): RelationM
 /**
  * Just the property names of every relation declared on `entity` or its ancestors. Equivalent to
  * `getEntityRelationsMetadata(Entity).map((r) => r.propertyName)`.
+ *
+ * @since 0.1.0
  */
 export const getEntityRelationKeys = <TEntity extends object>(
   entity: ClassType<TEntity>
@@ -79,6 +87,8 @@ export const getEntityRelationKeys = <TEntity extends object>(
  * mirror column (`propertyName`, e.g. `userId`) to the relation it mirrors (`relation`, e.g. `'user'`), so the FK id
  * can be read without loading the related row. Use it to map a relation to its declared FK column without guessing the
  * column name.
+ *
+ * @since 0.1.0
  */
 export const getEntityRelationIdsMetadata = (entity: ClassType<object>): RelationIdMetadataArgs[] => {
   const hierarchy = entityHierarchy(entity);
@@ -94,6 +104,8 @@ export const getEntityRelationIdsMetadata = (entity: ClassType<object>): Relatio
  *
  * Accepts a loose `string` for `propertyName` because some callsites (e.g. the JSON:API DTO factory) iterate over
  * attribute names sourced from user-supplied options.
+ *
+ * @since 0.1.0
  */
 export const findEntityColumnMetadata = (
   entity: ClassType<object>,
@@ -116,6 +128,8 @@ export const findEntityColumnMetadata = (
  * This is the discriminator that separates persisted resources from plain resource classes (health checks, computed
  * resources): the latter document a self-described RPC envelope and serialize without relationships. It replaces any
  * inheritance-based check — no base class is required.
+ *
+ * @since 0.1.0
  */
 export const isTypeOrmEntityClass = (candidate: ResourceClass): boolean => {
   const hierarchy = entityHierarchy(candidate);

@@ -1,10 +1,15 @@
 import { ALLOWED_OPERATORS, type FilterOp } from './filter-operators.js';
 
+/**
+ * @since 0.1.0
+ */
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * True when every key of the object is a recognised `$`-prefixed operator.
+ *
+ * @since 0.1.0
  */
 export const isOperatorObject = (object: Record<string, unknown>): boolean => {
   const keys = Object.keys(object);
@@ -20,6 +25,8 @@ export const isOperatorObject = (object: Record<string, unknown>): boolean => {
  *
  * Non-object nodes are always valid (they are equality leaves); callers that require the top-level `filter` to be an
  * object must check that separately.
+ *
+ * @since 0.1.0
  */
 export const isValidJsonApiFilter = (node: unknown): boolean => {
   if (!isPlainObject(node)) {

@@ -8,6 +8,8 @@ import { isRecord, makeIssue, toMatcherResult, type JsonApiMatcherResult } from 
 
 /**
  * Expected values for the toolkit pagination meta members; every given member must match exactly.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiPaginationMetaExpectation {
   totalItems?: number;
@@ -76,6 +78,8 @@ const collectPaginationMetaIssues = (
 /**
  * `expect.extend`-compatible matchers for the Elegant toolkit conventions. Registered alongside the spec matchers by
  * the `@elegantech/json-api-testing/vitest` entry.
+ *
+ * @since 0.1.0
  */
 export const toolkitMatchers = {
   /**

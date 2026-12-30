@@ -24,6 +24,8 @@ function assertNoIssues(issues: readonly JsonApiIssue[], label: string): void {
 
 /**
  * Asserts that `doc` is a valid top-level JSON:API document, narrowing it to {@link JsonApiDocument}.
+ *
+ * @since 0.1.0
  */
 export function assertJsonApiDocument(doc: unknown, options?: ValidateOptions): asserts doc is JsonApiDocument {
   assertNoIssues(validateJsonApiDocument(doc, options), 'JSON:API document');
@@ -33,6 +35,8 @@ export function assertJsonApiDocument(doc: unknown, options?: ValidateOptions): 
  * Asserts that `value` is a valid resource object, narrowing it to the core `IJsonApiResourceData` type. Note that
  * JSON:API 1.1 client-generated resources identified only by `lid` pass validation even though the core type declares
  * `id` as required.
+ *
+ * @since 0.1.0
  */
 export function assertJsonApiResourceObject(
   value: unknown,
@@ -43,6 +47,8 @@ export function assertJsonApiResourceObject(
 
 /**
  * Asserts that `value` is a valid resource identifier object, narrowing it to {@link JsonApiResourceIdentifier}.
+ *
+ * @since 0.1.0
  */
 export function assertJsonApiResourceIdentifier(
   value: unknown,
@@ -53,6 +59,8 @@ export function assertJsonApiResourceIdentifier(
 
 /**
  * Asserts that `value` is a valid error object, narrowing it to the core `IJsonApiError` type.
+ *
+ * @since 0.1.0
  */
 export function assertJsonApiErrorObject(value: unknown, options?: ValidateOptions): asserts value is IJsonApiError {
   assertNoIssues(validateJsonApiErrorObject(value, options), 'JSON:API error object');
@@ -60,6 +68,8 @@ export function assertJsonApiErrorObject(value: unknown, options?: ValidateOptio
 
 /**
  * Asserts that `header` carries the JSON:API media type, narrowing it to `string`.
+ *
+ * @since 0.1.0
  */
 export function assertJsonApiContentType(header?: string, options?: ValidateOptions): asserts header is string {
   assertNoIssues(validateJsonApiContentType(header, options), 'JSON:API content type');

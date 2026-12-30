@@ -14,6 +14,8 @@ type JsonReplyResponse = ServerResponse & { status(code: number): { json(body: u
  * Sends an errors document with `status`, labelled for the request's `Accept` — see {@link resolveErrorMediaType}. Every
  * filter of this package answers through here, so no error leaves with a `Content-Type` the client ruled out when it
  * could read another.
+ *
+ * @internal
  */
 export const replyWithErrors = (host: ArgumentsHost, status: number, document: object): void => {
   const context = host.switchToHttp();

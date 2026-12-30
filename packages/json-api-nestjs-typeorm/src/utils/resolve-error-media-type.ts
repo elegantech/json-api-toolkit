@@ -16,6 +16,8 @@ const JSON_MEDIA_TYPE = 'application/json';
  *
  * Negotiates with the `accepts` package, the one Express uses internally. It reads only the request's headers, so it
  * works on any Nest HTTP adapter built on Node's `http` module.
+ *
+ * @since 0.1.0
  */
 export const resolveErrorMediaType = (request: IncomingMessage): string => {
   const negotiator = accepts(request);

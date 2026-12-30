@@ -24,6 +24,8 @@
  * > deliberate — a resource may hide a column because what it serves is derived from it (a jsonb locale map whose
  * > resolved text ships instead) while searching inside it is exactly what the column is for. A genuinely secret field
  * > must declare all three: `{ hidden: true, filterable: false, sortable: false }`.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiResourceFieldOptions {
   /**
@@ -84,6 +86,8 @@ export interface IJsonApiResourceFieldOptions {
  * The permissions are genuinely independent — in particular `readable: false` implies nothing about `filterable` or
  * `sortable`, and a resource-level exclusion narrows `readable` alone. See {@link IJsonApiResourceFieldOptions} for the
  * trade-off that follows.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiFieldAccess {
   /**

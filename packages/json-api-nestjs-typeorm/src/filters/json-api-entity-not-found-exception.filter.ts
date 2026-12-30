@@ -59,6 +59,8 @@ const resolveResourceType = (entityClass: unknown): string => {
 
 /**
  * The fields this filter reads off a TypeORM `EntityNotFoundError`, whichever module instance built it.
+ *
+ * @since 0.1.0
  */
 export interface IEntityNotFoundErrorLike {
   readonly entityClass: unknown;
@@ -66,6 +68,8 @@ export interface IEntityNotFoundErrorLike {
 
   /**
    * Why no resource could have the id. Only `assertResolvableId` adds it, to the errors it raises.
+   *
+   * @since 0.5.3
    */
   readonly idDefect?: string;
 }
@@ -78,6 +82,8 @@ export interface IEntityNotFoundErrorLike {
  * is not the one the DataSource throws: `@Catch(EntityNotFoundError)` silently stops matching and every 404 leaves as a 500.
  * `name` is a getter over `constructor.name` in TypeORM's error base, so it identifies the error across instances; its
  * two fields are checked so an unrelated error that happens to carry the name is not dressed up as a missing resource.
+ *
+ * @since 0.1.0
  */
 export const isEntityNotFoundError = (exception: unknown): exception is IEntityNotFoundErrorLike =>
   exception instanceof Error &&
@@ -87,6 +93,8 @@ export const isEntityNotFoundError = (exception: unknown): exception is IEntityN
 
 /**
  * The JSON:API `404` error object for a missing resource.
+ *
+ * @since 0.1.0
  */
 export const buildEntityNotFoundError = (exception: IEntityNotFoundErrorLike): IJsonApiError => {
   const id = resolveEntityId(exception.criteria) ?? 'unknown';
@@ -112,6 +120,9 @@ export const buildEntityNotFoundError = (exception: IEntityNotFoundErrorLike): I
   };
 };
 
+/**
+ * @since 0.1.0
+ */
 @Catch(EntityNotFoundError)
 export class JsonApiEntityNotFoundExceptionFilter implements ExceptionFilter<EntityNotFoundError> {
   catch(exception: EntityNotFoundError, host: ArgumentsHost): void {

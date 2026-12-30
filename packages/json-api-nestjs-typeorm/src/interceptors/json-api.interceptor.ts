@@ -160,6 +160,9 @@ const incompatibleResponseError = new HttpException(
   HttpStatus.INTERNAL_SERVER_ERROR
 );
 
+/**
+ * @since 0.1.0
+ */
 @Injectable()
 export class JsonApiInterceptor implements NestInterceptor {
   #keepsUnnamedRelationships: boolean | undefined;

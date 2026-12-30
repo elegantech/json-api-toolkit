@@ -18,6 +18,8 @@ import type { ClassType } from '@elegantech/json-api-core';
  * Runtime nullability (accepting a literal `null`) is a separate concern: pair this with `@ValidateIf((_, value) =>
  * value !== null)` — `nullable` here only documents it in the schema, mirroring how the to-one relationship DTOs allow
  * a `null` `data`.
+ *
+ * @since 0.1.0
  */
 export function Nested<T>(TargetClass: ClassType<T>, apiPropertyOptions: ApiPropertyOptions = {}): PropertyDecorator {
   const extra: PropertyDecorator[] = [];
@@ -42,6 +44,8 @@ export function Nested<T>(TargetClass: ClassType<T>, apiPropertyOptions: ApiProp
  * Joins `IsArray` + `ValidateNested({ each: true })` + `Type` with `@ApiProperty({ type: () => [TargetClass] })`, so
  * every element is validated against `TargetClass` and the array is documented. `apiPropertyOptions` behaves as in
  * {@link Nested}.
+ *
+ * @since 0.1.0
  */
 export function NestedArray<T>(
   TargetClass: ClassType<T>,

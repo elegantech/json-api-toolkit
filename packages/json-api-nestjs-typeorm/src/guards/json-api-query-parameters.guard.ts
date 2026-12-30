@@ -8,9 +8,14 @@ import { buildUnsupportedQueryParameterError } from '#/errors/unsupported-query-
 /**
  * Where NestJS keeps the arguments of a handler, and the kind it gives to the ones `@Query()` declares. Its own
  * constants are not imported, so that nothing here depends on a path inside `@nestjs/common`; a spec compares the two.
+ *
+ * @internal
  */
 export const ROUTE_ARGUMENTS_METADATA = '__routeArguments__';
 
+/**
+ * @internal
+ */
 export const QUERY_ARGUMENT_KIND = 4;
 
 /**
@@ -25,6 +30,8 @@ type QueryRequest = IncomingMessage & { query?: Record<string, unknown> };
  * own: the class says what it supports, and the pipes refuse the rest. This guard covers the others: a handler with no
  * `@Query()` reads no parameter, and one with `@Query('name')` reads the ones it names. The route decorators attach it,
  * so it needs neither `@JsonApiController` nor `JsonApiModule`.
+ *
+ * @since 0.10.0
  */
 @Injectable()
 export class JsonApiQueryParametersGuard implements CanActivate {

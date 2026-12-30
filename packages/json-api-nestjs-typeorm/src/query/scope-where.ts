@@ -6,6 +6,8 @@ type WhereCondition = Record<string, unknown>;
 
 /**
  * A condition every row must meet, or a list of several of which one must (TypeORM ORs a list).
+ *
+ * @since 0.1.0
  */
 export type RowScope<TEntity extends ObjectLiteral = ObjectLiteral> =
   | FindOptionsWhere<TEntity>
@@ -83,6 +85,8 @@ const asWhere = <TEntity extends ObjectLiteral>(
  * The scope narrows the client's condition and never replaces it: where both constrain the same column, a row must meet
  * both, so `filter[kind]=customer` under a `{ kind: 'staff' }` scope matches nothing instead of every staff row.
  *
+ * @since 0.1.0
+ *
  * @throws Error on an empty scope: it would match every row, and a scope that matches none is a refusal to raise before
  *   building a query.
  */
@@ -110,6 +114,8 @@ export const scopeWhere = <TEntity extends ObjectLiteral>(
 /**
  * Two scopes that must both hold — a service's fixed bound and the caller's reach, say — or whichever of the two
  * exists.
+ *
+ * @since 0.1.0
  */
 export const andScopes = <TEntity extends ObjectLiteral>(
   first?: RowScope<TEntity>,

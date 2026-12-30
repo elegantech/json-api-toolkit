@@ -102,6 +102,8 @@ const collectIncludePaths = (rootEntity: ClassType<object>): string[] => {
  * the sparse fieldset, `filterable` for `filter`, `sortable` for `sort`. They are independent, so a field hidden from
  * responses stays offered as a filter and a sort target unless it declares otherwise — see
  * `IJsonApiResourceFieldOptions`.
+ *
+ * @since 0.1.0
  */
 export const buildJsonApiQueryParamsDecorators = (
   entity: ResourceClass,

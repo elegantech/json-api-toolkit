@@ -1,3 +1,6 @@
+/**
+ * @since 0.1.0
+ */
 export interface IJsonApiResourceMetadataInput<TResourceType extends string = string> {
   /**
    * JSON:API resource type that identifies this resource.
@@ -47,6 +50,8 @@ export interface IJsonApiResourceMetadataInput<TResourceType extends string = st
 /**
  * Normalized JSON:API resource configuration. Framework layers attach an instance of this class to resource classes
  * (e.g. via a class decorator) and read it back at request time.
+ *
+ * @since 0.1.0
  */
 export class JsonApiResourceMetadata<TResourceType extends string = string> implements Required<
   IJsonApiResourceMetadataInput<TResourceType>
@@ -86,4 +91,7 @@ export class JsonApiResourceMetadata<TResourceType extends string = string> impl
   }
 }
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiResourceType<TResourceType extends string = string> = TResourceType;

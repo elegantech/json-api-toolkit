@@ -14,11 +14,15 @@ import { jsonApiQuery, type JsonApiQuery } from './query.js';
 
 /**
  * Anything supertest accepts as a target: an `http.Server`, a request listener (e.g. an Express app) or a URL.
+ *
+ * @since 0.1.0
  */
 export type JsonApiAgentTarget = Parameters<typeof request>[0];
 
 /**
  * Per-agent defaults applied to every request.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiAgentDefaults {
   /**
@@ -34,6 +38,8 @@ export interface JsonApiAgentDefaults {
 
 /**
  * JSON:API-flavoured supertest agent returned by {@link jsonApiAgent}.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiAgent {
   /**
@@ -64,6 +70,8 @@ export interface JsonApiAgent {
 
 /**
  * Creates a supertest wrapper that presets JSON:API content negotiation headers on every request.
+ *
+ * @since 0.1.0
  */
 export const jsonApiAgent = (server: JsonApiAgentTarget, defaults: JsonApiAgentDefaults = {}): JsonApiAgent => {
   const decorate = (test: Test, presets: Record<string, string>): Test => {

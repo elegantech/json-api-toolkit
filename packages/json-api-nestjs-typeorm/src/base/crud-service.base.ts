@@ -64,6 +64,9 @@ const buildMissingReferencesError = (
     options
   );
 
+/**
+ * @since 0.1.0
+ */
 export interface IServiceOperationOptions {
   queryParams?: JsonApiQueryParamsDto | JsonApiSingleQueryParamsDto;
   /**
@@ -75,6 +78,9 @@ export interface IServiceOperationOptions {
   scope?: RowScope | undefined;
 }
 
+/**
+ * @since 0.1.0
+ */
 export interface IServiceOperationBodyData<TAttributes = Record<string, unknown>> extends Omit<
   IJsonApiResourceData<Record<string, unknown>>,
   'attributes' | 'id'
@@ -86,10 +92,16 @@ export interface IServiceOperationBodyData<TAttributes = Record<string, unknown>
   attributes?: TAttributes;
 }
 
+/**
+ * @since 0.1.0
+ */
 export interface IServiceOperationBody<TAttributes = Record<string, unknown>> {
   data: IServiceOperationBodyData<TAttributes>;
 }
 
+/**
+ * @since 0.1.0
+ */
 export interface IDeleteServiceOperationOptions extends IServiceOperationOptions {
   forceDelete?: boolean;
 }
@@ -125,6 +137,8 @@ const assignRelation = <TEntity extends object>(entity: TEntity, key: string, va
  *
  * Permission policy is exposed via the `beforeCreate` / `beforeUpdate` / `beforeDelete` / `beforeRestore` async hooks
  * (no-ops by default). Auth concerns layer on top via Nest guards rather than inside this base.
+ *
+ * @since 0.1.0
  */
 export abstract class CrudServiceBase<TEntity extends ObjectLiteral> {
   public readonly entityMetadata: JsonApiResourceMetadata;

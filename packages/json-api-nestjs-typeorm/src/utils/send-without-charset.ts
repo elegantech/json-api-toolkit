@@ -17,6 +17,8 @@ const patched = new WeakSet<ServerResponse>();
  * header, and right before the headers are written. So the header is corrected at that last moment, in `writeHead`,
  * which Node also calls when a response ends without it. The other parameters stay, and so does a response that by then
  * is labelled with another media type, such as an error answered as `application/json`.
+ *
+ * @internal
  */
 export const sendWithoutCharset = (response: ServerResponse): void => {
   if (patched.has(response)) {

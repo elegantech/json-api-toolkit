@@ -4,6 +4,9 @@ import { IsInt, IsOptional, Min } from 'class-validator';
 
 import { DEFAULT_PAGE_SIZE } from '@elegantech/json-api-core';
 
+/**
+ * @since 0.1.0
+ */
 export class JsonApiPageDto {
   @IsOptional()
   @ApiHideProperty()
