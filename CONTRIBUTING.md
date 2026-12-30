@@ -134,10 +134,11 @@ The header is `<type>(<scope>): <summary>`, 72 characters at most. The summary h
 
 - **It stands alone in a list of changes.** When the detail does not fit meaningfully, the summary generalizes and the body gives the detail.
 - **It completes "If applied, this commit will …"** ([the imperative test](https://cbea.ms/git-commit/#imperative)): every type but `fix` starts with an imperative verb.
-- **A `fix` names the defect with a noun phrase**, because the type already supplies the verb: what was failing, as seen by whoever hit it. It never names the solution nor narrates in the past tense; how it is fixed goes in the body.
+- **A `fix` names the defect with a noun phrase**, because the type already supplies the verb: what was failing, as seen by whoever hit it, in words that cannot be taken for the new behavior. It never names the solution nor narrates in the past tense; how it is fixed goes in the body.
 - **Headline style:** no articles that add nothing.
 
-- ✅ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix`
+- ✅ `fix(nestjs-typeorm): wrong status for a method under a global prefix`
+- ❌ `fix(nestjs-typeorm): 404 instead of 405 under a global prefix` (could be the new behavior; commitlint refuses a number at the start)
 - ❌ `fix(nestjs-typeorm): read the global prefix in the 405 check` (names the solution)
 - ❌ `fix(nestjs-typeorm): 405 was answered as 404 under a global prefix` (narrates in the past)
 
@@ -145,7 +146,7 @@ The body is optional and concise: it gives the why and what the diff does not sh
 
 Scopes are restricted to a fixed list (see `commitlint.config.ts`): one short scope per package directory — `core` (`packages/json-api-core`), `nestjs-typeorm` (`packages/json-api-nestjs-typeorm`), `testing` (`packages/json-api-testing`), `tsconfigs` — then `docs` (`apps/docs`), `examples` (`examples/`), `readme` (the `README.md` of the repository) and `contributing` (this file), plus the cross-cutting `agents`, `deps` and `workspace`. When every staged file lives under a single package, its scope is **required**; commits spanning several directories may use any listed scope or none. Add new packages/apps to the map in `commitlint.config.ts`.
 
-**`docs` documents a package, and `chore` is what changes no package and nothing a package says.** That decides the type of every change to the documentation:
+**`docs` documents a package, and `chore` is what changes neither a package nor what documents one.** That decides the type of every change to the documentation:
 
 - **`docs(<package>)` documents something of that package**: its pages of the site, its README, its JSDoc. The pages a package has in `apps/docs` count as the package's, so a commit that only touches them takes its scope: `docs(core): explain the or groups`.
 - **`chore(docs)` changes the site as a structure**: adding it, its navigation, its theme, a round of broken links. So does a page that belongs to no package.
@@ -171,11 +172,19 @@ The git hooks run through `nubx` (nub required): `pre-commit` runs `lint-staged`
 **A pull request that changes a package should start from an open issue.** Issues are where people look first when something fails, to see whether it is already reported and whether someone is working on it: what is described there is easy to find, and nobody does the same work twice.
 
 - **Look for the issue before starting.** If it exists, comment there that you are working on it. If it does not, open it with the template that fits, describing what is wrong, missing or superfluous.
-- **Any other change can start from one too**, and should when it needs detail that is better laid out apart from the solution, such as a defect of a dependency. Tooling, CI, documentation and these conventions usually go straight to the pull request.
+- **Any other change may start from one too**, and should when it needs detail that is better laid out apart from the solution, such as a defect of a dependency. Tooling, CI, documentation and these conventions usually go straight to the pull request.
 - **Close the issue from the pull request with a [closing keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)** on a line of its own: `Closes #123`.
-- **The description can then be short**, since the issue already holds the problem: describe what the change does and mention where it departs from the solution the issue proposed or from what it asked for. Without an issue, the description carries the whole why.
+- **The description may then leave the problem to the issue**, and be shorter for it. Without an issue, the description carries the whole why.
 - **A commit message still stands on its own**: a commit travels without the issue and without the description.
 - **A pull request may close several issues**, each on its own line, when it stays small or fixes another one as a side effect. One issue per pull request remains the better shape.
+
+**A pull request should state what merging it changes**, in its title and in its description: the first is all a list of pull requests shows, and the second is what a reviewer and whoever upgrades read.
+
+- **Start the title with an imperative verb**, with no type or scope in front: `Add cursor pagination helpers`. Like the summary of a commit, it completes "If applied, this pull request will …".
+- **Mark in the title a pull request that fixes a defect**: start it with `Fix` and name the defect, as the summary of its commit does, such as `Fix the empty response to a fetch that finds no resource`. One that only states the new behavior, such as `Answer 200 with null data to a fetch that finds no resource`, reads as a feature, and next to that commit as the opposite change.
+- **Describe in the pull request's own words what changes once it is merged**, also when an issue already does. The issue is not the pull request's to keep: whoever opened it can change it afterwards, so the description leans on it for the problem and for nothing else.
+- **Explain what the change means for those who already use the packages**: what a client of the API or the backend that installs them has to change when something that worked stops working, and what it may change when there is now a better way to do something. The first matters most before 1.0, when a breaking change ships in a `minor`; the second holds for every release. The changeset carries the same note to the changelog ([Versioning & publishing](#versioning--publishing)).
+- **Mention where the change departs from the issue**: from the solution it proposed, or from what it asked for.
 
 **Label what a change asks of those who already use the packages.** Before 1.0 a breaking change ships in a `minor`, so the version does not tell it apart: these two labels do, and they are what to filter by before an upgrade.
 
@@ -242,6 +251,16 @@ Add cursor pagination helpers.
 - A change that needs no release (a dev dependency, a refactor with no visible effect) takes an empty changeset: `nubx changeset --empty`.
 - Before 1.0 a breaking change is a `minor`, and nothing is a `major`: that bump would release `1.0.0`.
 - The `changeset` CI job fails a pull request that changes a package without one.
+
+**Migration notes.** The changeset of a change that breaks something that worked also describes what becomes of those who relied on it: who they are, what they sent or got before, and what they get or have to do after the upgrade. Before 1.0 that change ships in a `minor`, so the note is all that warns of it. A change that breaks nothing and brings a better way to do something describes that way as well, for whoever wants to move to it. Write the note as sentences that continue the summary and name who is affected, not as steps under a label.
+
+```md
+---
+'@elegantech/json-api-nestjs-typeorm': minor
+---
+
+Limit an `include` path to three relationships. A client that asked for a longer one, such as `a.b.c.d`, now gets a `400`, and has to ask for what lies beyond the third in another request.
+```
 
 **Changelogs.** The summary becomes an entry of the package's changelog, with a link to the commit that added the changeset, under a section taken from the type of that commit: `feat` goes to Features, `fix` to Bug Fixes, `perf` to Performance Improvements, `revert` to Reverts, `refactor` to Code Refactoring, `build` to Build System, `docs` to Documentation and any other type to Other Changes. So commit the changeset together with the change it describes. When the type of that commit does not fit, start the summary with the right one (`fix: …`): it wins, and it is left out of the entry. A `major` bump always goes to Breaking Changes. `scripts/changelog.mjs` does both halves: it writes the entries for Changesets and, right after `changeset version`, groups them into those sections (`nub run release:version` runs the two).
 
