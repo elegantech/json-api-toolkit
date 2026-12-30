@@ -72,6 +72,10 @@ A path becomes one nested object per name, and `class-transformer`, the validati
 
 JSON:API allows no parameter on its media type other than `ext` and `profile`, and Express adds `charset=utf-8` to every string body inside `res.send()`: after the interceptor and the filters have set the header, with nothing of this package left to run. `sendWithoutCharset` therefore wraps `writeHead` on the response, which Node calls even when a response just ends, and removes the parameter there. The interceptor asks for it on what it formats and `replyWithErrors` on every errors document; a route under `@Produces()` is never touched, and neither is a response that ends up labelled with another media type.
 
+## A fetch always answers with a document
+
+`JsonApiInterceptor` answers `204` to a handler that returns nothing, and to `Prefer: return=minimal`. Both are about writes: for a `GET` or a `HEAD` it builds the document with `null` as primary data instead, which is how JSON:API answers a fetch that succeeds and finds no resource, and it does not read the preference. The `404` of a resource that does not exist is not decided here: the service throws it before there is anything to format.
+
 ## Query parameters a route does not read: two places refuse them
 
 JSON:API answers `400` to a query parameter an endpoint does not support, and `422` is for one it reads with a value that is wrong. Which of the two a parameter is depends on what the handler declares, so two places decide.

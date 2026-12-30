@@ -210,7 +210,10 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     const defaultMinimal = isDeleteLike && !prefersRepresentation;
 
-    const shouldReturnMinimal = prefersMinimal || defaultMinimal;
+    // A fetch answers with a document, whatever the client prefers: `Prefer: return=` is about what a write returns.
+    const isFetch = method === 'GET' || method === 'HEAD';
+
+    const shouldReturnMinimal = !isFetch && (prefersMinimal || defaultMinimal);
 
     const acceptsJsonApi = includesJsonApiMediaType(request.headers.accept ?? '');
 
@@ -243,6 +246,17 @@ export class JsonApiInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       mergeMap((data: unknown) => {
+        // A fetch that finds no resource is a success with `null` as its primary data, such as the related resource
+        // of an empty to-one relationship. Already a document, so the step below labels it and lets it through.
+        if (!data && isFetch) {
+          return of({
+            jsonapi: { version: JSON_API_VERSION_DEFAULT },
+            data: null,
+            links: { self: url },
+            ...(requestedInclude && { included: [] }),
+          });
+        }
+
         if (!data || shouldReturnMinimal) {
           response.statusCode = HttpStatus.NO_CONTENT;
 

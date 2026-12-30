@@ -495,6 +495,59 @@ describe('JsonApiInterceptor', () => {
     expect(runWithFlatPageNumber).not.toThrow(HttpException);
   });
 
+  /**
+   * What a handler that returns `payload` is answered with, and the status the response is left with.
+   */
+  const answer = async (
+    method: string,
+    payload: unknown,
+    { prefer, query = {} }: { prefer?: string; query?: Record<string, unknown> } = {}
+  ): Promise<{ result: unknown; status: number }> => {
+    const request = {
+      method,
+      headers: { accept: JSON_API_MEDIA_TYPE, ...(prefer !== undefined && { prefer }) },
+      url: '/posts/p1/author',
+      query,
+    } as unknown as IncomingMessage;
+
+    const response = createResponse();
+
+    const result = await lastValueFrom(
+      interceptor.intercept(createContext(request, response), { handle: () => of(payload) })
+    );
+
+    return { result, status: response.statusCode };
+  };
+
+  describe('a handler that returns no resource', () => {
+    it('answers a fetch with a document whose primary data is null', async () => {
+      await expect(answer('GET', null)).resolves.toEqual({
+        result: { jsonapi: { version: '1.1' }, data: null, links: { self: '/posts/p1/author' } },
+        status: 200,
+      });
+    });
+
+    it('answers it with an empty `included` when the fetch asks for one', async () => {
+      const { result } = await answer('GET', null, { query: { include: 'avatar' } });
+
+      expect(result).toMatchObject({ data: null, included: [] });
+    });
+
+    it('answers a fetch with the resource whatever the client prefers', async () => {
+      const { result, status } = await answer('GET', post, { prefer: 'return=minimal' });
+
+      expect(status).toBe(200);
+
+      expect(result).toMatchObject({ data: { type: 'posts', id: 'p1' } });
+    });
+
+    it('still answers a write with no content, for no resource or by preference', async () => {
+      await expect(answer('POST', null)).resolves.toEqual({ result: null, status: 204 });
+
+      await expect(answer('PATCH', post, { prefer: 'return=minimal' })).resolves.toEqual({ result: null, status: 204 });
+    });
+  });
+
   describe('@Produces()', () => {
     class DocumentController {
       @Produces('application/json')

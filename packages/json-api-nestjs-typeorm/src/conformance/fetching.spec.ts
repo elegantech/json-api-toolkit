@@ -69,18 +69,20 @@ describe('JSON:API 1.1 conformance: fetching data', () => {
           expect(body.data).toMatchObject({ type: 'people', id: ANA });
         });
 
-        it.fails('answers with null when a to-one relationship is empty (#55)', async () => {
+        it('answers with null when a to-one relationship is empty', async () => {
           const { status, body } = await api.get('/articles/2/author');
 
           expect(status).toBe(200);
 
-          expect(body.data).toBeNull();
+          expect(body).toEqual({ jsonapi: { version: '1.1' }, data: null, links: { self: '/articles/2/author' } });
         });
 
-        it.fails('answers with the resource whatever the client prefers (#55)', async () => {
-          const { status } = await api.get('/articles/1', { prefer: 'return=minimal' });
+        it('answers with the resource whatever the client prefers', async () => {
+          const { status, body } = await api.get('/articles/1', { prefer: 'return=minimal' });
 
           expect(status).toBe(200);
+
+          expect(body.data).toMatchObject({ type: 'articles', id: '1' });
         });
       });
 
