@@ -48,7 +48,7 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 - **A false positive is the exception, and it is silenced where it happens**: a disable comment on that line, with the reason and a link to where the defect of the tool is tracked. Prefer the comment to the configuration, which nobody revisits when the tool is fixed.
 - Before fixing a lint finding by hand, try `nub run fix:all`.
 - **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
-- **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build` and `nub run test` pass. Report failures honestly. The pre-commit hook runs `oxlint --fix`, whose autofixes can change types: run `nub run build` again after committing.
+- **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build`, `nub run test` and `nub run test:scripts` pass. Report failures honestly. The pre-commit hook runs `oxlint --fix`, whose autofixes can change types: run `nub run build` again after committing.
 
 ### Tests
 

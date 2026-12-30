@@ -59,6 +59,10 @@ jobs:
       - name: Test
         run: nub run test
 
+      # The tooling of the repository runs on the pinned Node alone, so the legs below leave its specs out.
+      - name: Test scripts
+        run: nub run test:scripts
+
   # The published packages promise more than development runs: Node 24 in `engines` while it happens
   # on the one pinned in .node-version, and Nest 11 as a peer while it happens on 12 alone — and the
   # first consumer runs 11. These legs keep both ranges honest by building and testing the other
