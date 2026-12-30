@@ -39,17 +39,18 @@ If the install fails with `ERR_NUB_IGNORED_BUILDS`, a dependency ships a build s
 
 ## Everyday scripts
 
-| Script                | What it does                                        |
-| --------------------- | --------------------------------------------------- |
-| `nub run dev`         | Start the portless proxy, then `turbo run dev`      |
-| `nub run dev:lan`     | Same, exposing `*.local` URLs over mDNS to your LAN |
-| `nub run build`       | `turbo run build`                                   |
-| `nub run test`        | `turbo run test`, then the specs of `scripts/`      |
-| `nub run lint`        | Code, types, and format check                       |
-| `nub run lint:code`   | `oxlint`                                            |
-| `nub run lint:types`  | `turbo run lint:types` (`tsc --noEmit` per package) |
-| `nub run lint:format` | `oxfmt --check && prettier --check .`               |
-| `nub run fix:all`     | Autofix code issues, then format                    |
+| Script                 | What it does                                        |
+| ---------------------- | --------------------------------------------------- |
+| `nub run dev`          | Start the portless proxy, then `turbo run dev`      |
+| `nub run dev:lan`      | Same, exposing `*.local` URLs over mDNS to your LAN |
+| `nub run build`        | `turbo run build`                                   |
+| `nub run test`         | `turbo run test`: the suite of each package         |
+| `nub run test:scripts` | The specs of `scripts/`, on the test runner of Node |
+| `nub run lint`         | Code, types, and format check                       |
+| `nub run lint:code`    | `oxlint`                                            |
+| `nub run lint:types`   | `turbo run lint:types` (`tsc --noEmit` per package) |
+| `nub run lint:format`  | `oxfmt --check && prettier --check .`               |
+| `nub run fix:all`      | Autofix code issues, then format                    |
 
 ## Lint & format pipeline
 
@@ -195,7 +196,7 @@ The pull request carries the label and so does every issue it closes, even when 
 
 ## Compatibility matrix
 
-The published packages promise more than development runs: Node 24 in `engines` while it happens on the Node pinned in `.node-version`, and Nest 11 as a peer of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, runs the build and the suite on other pairs (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed. The pair development uses is missing — the main `ci` job already covers it as shipped.
+The published packages promise more than development runs: Node 24 in `engines` while it happens on the Node pinned in `.node-version`, and Nest 11 as a peer of `@elegantech/json-api-nestjs-typeorm` while it happens on 12 alone. A second CI job, `compat`, runs the build and the suite on other pairs (`node-${node}-nest-${nest}`), so both ranges are checked rather than assumed. The specs of `scripts/` are not part of that suite: they test the tooling of the repository, which runs on the pinned Node alone, so the `ci` job is the only one that runs them. The pair development uses is missing — the main `ci` job already covers it as shipped.
 
 - **One leg runs the lowest versions** the server package declares, exact: its `engines.node` and the start of its Nest 11 peer ranges. Raising one of them, or using an API that needs it, means moving that leg in the same change.
 - **The others run what a new application gets**: the newest release of their Node major, with the newest Nest 11 or the Nest 12 of `nub.lock`. Supporting another major means adding a leg.
