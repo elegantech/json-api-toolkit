@@ -17,13 +17,14 @@ jsonApiQuery({
   page: { number: 2, size: 10 },
   sort: ['-createdAt', 'title'],
   include: 'author',
-  fields: { articles: ['title', 'body'] },
+  fields: { articles: ['title', 'body', 'author'] },
 });
 // ?filter[status]=published&filter[views][gte]=100
 //   &filter[author.name][ilike]=jane
 //   &filter[or][0][lang]=en&filter[or][1][lang]=es
 //   &page[number]=2&page[size]=10
-//   &sort=-createdAt,title&include=author&fields[articles]=title,body
+//   &sort=-createdAt,title&include=author
+//   &fields[articles]=title,body,author
 ```
 
 - It returns `''` for an empty query, and a string that starts with `?` otherwise.
