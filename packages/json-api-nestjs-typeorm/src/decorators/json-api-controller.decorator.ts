@@ -2,6 +2,9 @@ import { applyDecorators, Controller, type ControllerOptions, UseGuards } from '
 
 import { JsonApiIncomingHeadersGuard } from '#/guards/json-api-incoming-headers.guard.js';
 
+/**
+ * @since 0.1.0
+ */
 export function JsonApiController(): ClassDecorator;
 
 export function JsonApiController(path: string | string[]): ClassDecorator;

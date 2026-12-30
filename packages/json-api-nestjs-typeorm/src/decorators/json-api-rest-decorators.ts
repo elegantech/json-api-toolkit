@@ -38,6 +38,9 @@ import { buildAlert } from './api-operation-extras.decorator.js';
 import { buildJsonApiQueryParamsDecorators } from './json-api-query-params.helper.js';
 import { jsonApiErrorsResponseReference } from './json-api-swagger.helpers.js';
 
+/**
+ * @since 0.1.0
+ */
 export interface IJsonApiCollectionRouteOptions {
   /**
    * Overrides the resource path segment (e.g., `users` or `events/:event/markets`).
@@ -45,6 +48,9 @@ export interface IJsonApiCollectionRouteOptions {
   pathSegment?: string;
 }
 
+/**
+ * @since 0.1.0
+ */
 export interface IJsonApiResourceRouteOptions extends IJsonApiCollectionRouteOptions {
   /**
    * Overrides the auto-generated route parameter name (e.g., `userId`).
@@ -54,6 +60,9 @@ export interface IJsonApiResourceRouteOptions extends IJsonApiCollectionRouteOpt
   paramName?: string | null;
 }
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiRouteChainItem = string | ResourceClass | readonly [ResourceClass, IJsonApiResourceRouteOptions?];
 
 const PARAM_PATTERN = /:[A-Za-z0-9_]+/;
@@ -97,6 +106,9 @@ const humanizeSegment = (segment: string): string =>
 // `identities` → `identity`. Same engine the DB naming strategy pluralizes with.
 const singular = (input: string): string => pluralize.singular(input);
 
+/**
+ * @since 0.1.0
+ */
 export const resolveParamName = (
   options: IJsonApiResourceRouteOptions | undefined,
   resourceType: string
@@ -108,6 +120,9 @@ export const resolveParamName = (
   return camelCase(singular(resourceType));
 };
 
+/**
+ * @since 0.1.0
+ */
 export const buildJsonApiCollectionPath = (entity: ResourceClass, options?: IJsonApiCollectionRouteOptions): string => {
   const resourceType = getJsonApiResourceType(entity);
 
@@ -116,6 +131,9 @@ export const buildJsonApiCollectionPath = (entity: ResourceClass, options?: IJso
   return basePath.startsWith('/') ? basePath : `/${basePath}`;
 };
 
+/**
+ * @since 0.1.0
+ */
 export const buildJsonApiResourcePath = (entity: ResourceClass, options?: IJsonApiResourceRouteOptions): string => {
   const resourceType = getJsonApiResourceType(entity);
 
@@ -132,6 +150,9 @@ export const buildJsonApiResourcePath = (entity: ResourceClass, options?: IJsonA
   return `${normalized}/:${paramName}`;
 };
 
+/**
+ * @since 0.1.0
+ */
 export const buildJsonApiRelationshipPath = (
   entity: ResourceClass,
   relationshipName: string,
@@ -162,6 +183,9 @@ const resolveChainItem = (
   throw new TypeError('JsonApi route chain items must be strings or entity classes.');
 };
 
+/**
+ * @since 0.1.0
+ */
 export const normalizeRouteChain = (
   entityOrChain: ResourceClass | JsonApiRouteChainItem,
   optionsOrChain?: IJsonApiCollectionRouteOptions | JsonApiRouteChainItem,
@@ -196,6 +220,9 @@ export const normalizeRouteChain = (
   return chain;
 };
 
+/**
+ * @since 0.1.0
+ */
 export const resolveChainEntity = (
   entityOrChain: ResourceClass | JsonApiRouteChainItem,
   optionsOrChain?: IJsonApiCollectionRouteOptions | JsonApiRouteChainItem,
@@ -226,6 +253,9 @@ export const resolveChainEntity = (
   throw new TypeError('JsonApi route chain requires at least one entity.');
 };
 
+/**
+ * @since 0.1.0
+ */
 export const buildJsonApiRouteFromChain = (
   chain: JsonApiRouteChainItem[],
   options: { terminal: 'collection' | 'resource' }
@@ -508,6 +538,9 @@ const commonErrorResponses = (): MethodDecorator[] => [
   }),
 ];
 
+/**
+ * @since 0.1.0
+ */
 export function JsonApiFetchResourceCollection(
   entity: ResourceClass,
   options?: IJsonApiCollectionRouteOptions
@@ -682,6 +715,8 @@ const collectionResponses = (entity: ResourceClass): MethodDecorator[] => {
  * `GET` one resource. Registers the route (resource type from the entity, or a `pathSegment` override) and
  * auto-documents the JSON:API success / not-found responses from the entity — so a route needs no hand-written response
  * schema.
+ *
+ * @since 0.1.0
  */
 export const JsonApiFetchResource = (entity: ResourceClass, options?: IJsonApiResourceRouteOptions): MethodDecorator =>
   applyDecorators(
@@ -694,6 +729,9 @@ export const JsonApiFetchResource = (entity: ResourceClass, options?: IJsonApiRe
     ...buildJsonApiQueryParamsDecorators(entity, { isCollection: false })
   );
 
+/**
+ * @since 0.1.0
+ */
 export function JsonApiCreateResource(entity: ResourceClass, options?: IJsonApiCollectionRouteOptions): MethodDecorator;
 
 export function JsonApiCreateResource(...chain: JsonApiRouteChainItem[]): MethodDecorator;
@@ -727,6 +765,9 @@ export function JsonApiCreateResource(
   );
 }
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiUpdateResource = (entity: ResourceClass, options?: IJsonApiResourceRouteOptions): MethodDecorator =>
   applyDecorators(
     Patch(buildJsonApiResourcePath(entity, options)),
@@ -740,6 +781,9 @@ export const JsonApiUpdateResource = (entity: ResourceClass, options?: IJsonApiR
     ...buildJsonApiQueryParamsDecorators(entity, { isCollection: false })
   );
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiDeleteResource = (
   entity: ResourceClass,
   options?: IJsonApiResourceRouteOptions
@@ -778,6 +822,9 @@ export const JsonApiDeleteResource = (
   );
 };
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiRestoreResource = (
   entity: ResourceClass,
   options?: IJsonApiResourceRouteOptions
@@ -798,6 +845,9 @@ export const JsonApiRestoreResource = (
     ...buildJsonApiQueryParamsDecorators(entity, { isCollection: false })
   );
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiFetchToManyRelationship = (
   entity: ResourceClass,
   relationshipName: string,
@@ -810,6 +860,9 @@ export const JsonApiFetchToManyRelationship = (
     operationMetadata('fetchRelationship')
   );
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiReplaceToManyRelationship = (
   entity: ResourceClass,
   relationshipName: string,
@@ -821,6 +874,9 @@ export const JsonApiReplaceToManyRelationship = (
     operationMetadata('replaceRelationship')
   );
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiAddToManyRelationship = (
   entity: ResourceClass,
   relationshipName: string,
@@ -832,6 +888,9 @@ export const JsonApiAddToManyRelationship = (
     operationMetadata('addRelationship')
   );
 
+/**
+ * @since 0.1.0
+ */
 export const JsonApiRemoveToManyRelationship = (
   entity: ResourceClass,
   relationshipName: string,

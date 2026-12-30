@@ -10,6 +10,8 @@ import { JSON_API_PRODUCES_METADATA } from '#/constants.js';
 
 /**
  * The media type `@Produces()` declares for the route — the handler's own, or else its controller's.
+ *
+ * @since 0.1.0
  */
 export const readProducedMediaType = (reflector: Reflector, context: ExecutionContext): string | undefined =>
   reflector.getAllAndOverride<string | undefined>(JSON_API_PRODUCES_METADATA, [
@@ -22,6 +24,8 @@ export const readProducedMediaType = (reflector: Reflector, context: ExecutionCo
  *
  * Negotiates with the `accepts` package, the one Express uses internally, so a request without `Accept`, or with a
  * wildcard that covers the media type, is admitted.
+ *
+ * @since 0.1.0
  */
 @Injectable()
 export class ProducesGuard implements CanActivate {

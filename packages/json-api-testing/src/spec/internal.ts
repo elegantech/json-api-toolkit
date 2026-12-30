@@ -13,22 +13,39 @@ import {
 
 import type { JsonApiIssue, ValidateOptions } from './types.js';
 
+/**
+ * @internal
+ */
 export type UnknownRecord = Record<string, unknown>;
 
+/**
+ * @internal
+ */
 export const isRecord = (value: unknown): value is UnknownRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * @internal
+ */
 export const resolveVersion = (options?: ValidateOptions): JsonApiVersion =>
   options?.version ?? JSON_API_VERSION_DEFAULT;
 
+/**
+ * @internal
+ */
 export const makeIssue = (path: string, message: string, spec?: string): JsonApiIssue =>
   spec === undefined ? { path, message } : { path, message, spec };
 
+/**
+ * @internal
+ */
 export const formatIssues = (issues: readonly JsonApiIssue[]): string =>
   issues.map((entry) => `${entry.path}: ${entry.message}`).join('\n');
 
 /**
  * Result shape understood by both Vitest's and Jest's `expect.extend`.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiMatcherResult {
   pass: boolean;
@@ -38,6 +55,8 @@ export interface JsonApiMatcherResult {
 /**
  * Builds an `expect.extend`-compatible result from a list of issues: it passes when there are none, and the message
  * covers both the positive failure (listing the issues) and the `.not` negation.
+ *
+ * @internal
  */
 export const toMatcherResult = (phrase: string, issues: readonly JsonApiIssue[]): JsonApiMatcherResult => ({
   pass: issues.length === 0,
@@ -48,6 +67,8 @@ export const toMatcherResult = (phrase: string, issues: readonly JsonApiIssue[])
 /**
  * Recursive subset comparison: plain objects match when every expected member matches, arrays require equal length and
  * element-wise matches, and everything else is compared with `Object.is`.
+ *
+ * @internal
  */
 export const isSubsetMatch = (expected: unknown, actual: unknown): boolean => {
   if (Array.isArray(expected)) {
@@ -72,6 +93,9 @@ const LINK_OBJECT_MEMBERS_1_0 = new Set(['href', 'meta']);
 
 const LINK_OBJECT_MEMBERS_1_1 = new Set(['href', 'rel', 'describedby', 'title', 'type', 'hreflang', 'meta']);
 
+/**
+ * @internal
+ */
 export const validateLinkAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (value === null || typeof value === 'string') {
     return [];
@@ -100,6 +124,9 @@ export const validateLinkAt = (value: unknown, path: string, version: JsonApiVer
   return issues;
 };
 
+/**
+ * @internal
+ */
 export const validateLinksObjectAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'document-links')];
@@ -155,6 +182,9 @@ const validateIdentificationAt = (
   return issues;
 };
 
+/**
+ * @internal
+ */
 export const validateResourceIdentifierAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'document-resource-identifier-objects')];
@@ -210,6 +240,9 @@ const validateRelationshipDataAt = (value: unknown, path: string, version: JsonA
   return validateResourceIdentifierAt(value, path, version);
 };
 
+/**
+ * @internal
+ */
 export const validateRelationshipAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'document-resource-object-relationships')];
@@ -242,6 +275,9 @@ export const validateRelationshipAt = (value: unknown, path: string, version: Js
   return issues;
 };
 
+/**
+ * @internal
+ */
 export const validateResourceObjectAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'document-resource-objects')];
@@ -305,6 +341,9 @@ const ERROR_OBJECT_MEMBERS = ['id', 'links', 'status', 'code', 'title', 'detail'
 
 const ERROR_SOURCE_MEMBERS = new Set(['pointer', 'parameter', 'header']);
 
+/**
+ * @internal
+ */
 export const validateErrorObjectAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'error-objects')];
@@ -378,6 +417,9 @@ const validatePrimaryDataAt = (value: unknown, path: string, version: JsonApiVer
 
 const DOCUMENT_MEMBERS = new Set(['data', 'errors', 'meta', 'jsonapi', 'links', 'included']);
 
+/**
+ * @internal
+ */
 export const validateDocumentAt = (value: unknown, path: string, version: JsonApiVersion): JsonApiIssue[] => {
   if (!isRecord(value)) {
     return [makeIssue(path, 'must be an object', 'document-structure')];
@@ -454,6 +496,9 @@ export const validateDocumentAt = (value: unknown, path: string, version: JsonAp
 
 const ALLOWED_MEDIA_TYPE_PARAMETERS_1_1 = new Set(['ext', 'profile']);
 
+/**
+ * @internal
+ */
 export const validateContentTypeAt = (
   header: string | undefined,
   path: string,

@@ -63,8 +63,14 @@ interface IExtraModelsHost {
   [JSON_API_EXTRA_MODELS_KEY]?: ClassType<unknown>[];
 }
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiRelationshipsMap = Readonly<Record<string, ClassType<object>>>;
 
+/**
+ * @since 0.1.0
+ */
 export interface IJsonApiDtoOptions {
   /**
    * Override the entity's id property name (defaults to '@JsonApiResource.idPropertyName' or 'id').
@@ -123,6 +129,8 @@ export interface IJsonApiDtoOptions {
  * The document is built at runtime from the entity's metadata, which the type system cannot see, so its `attributes`
  * and `relationships` are only typed when the caller declares them, next to the factory call and `Pick`ed from the
  * entity. It types what a handler reads and changes nothing of what the document accepts.
+ *
+ * @since 0.3.0
  */
 export interface IJsonApiWriteDocument {
   data: {
@@ -134,6 +142,8 @@ export interface IJsonApiWriteDocument {
 /**
  * The write document a handler declares: `{ data: { type, id?, attributes?, relationships? } }`. Its instances are
  * typed as `TDocument` (see {@link IJsonApiWriteDocument}); by default, only `type` and `id` are.
+ *
+ * @since 0.1.0
  */
 export type JsonApiWriteDto<TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }> =
   ClassType<TDocument>;
@@ -141,6 +151,8 @@ export type JsonApiWriteDto<TDocument extends IJsonApiWriteDocument = { data: Js
 /**
  * The resource object as it is **served** (`data`), plus the models to register with `@ApiExtraModels` so Swagger can
  * resolve every `$ref` it points at.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiResourceObjectDto {
   DataDto: typeof JsonApiResourceObjectDto;
@@ -215,6 +227,8 @@ const getWriteDto = (
  * until it turned out that the shared schema names made Swagger document one operation with the other's body.
  *
  * Pass `TDocument` to type what a handler reads from the body (see {@link IJsonApiWriteDocument}).
+ *
+ * @since 0.1.0
  */
 export const getJsonApiCreateDto = <TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }>(
   entity: ClassType<object>,
@@ -227,6 +241,8 @@ export const getJsonApiCreateDto = <TDocument extends IJsonApiWriteDocument = { 
  *
  * Every attribute it declares may be omitted, even one the entity requires on create: JSON:API reads a missing
  * attribute as unchanged (see {@link omitMissingAttributesInUpdate}).
+ *
+ * @since 0.1.0
  */
 export const getJsonApiUpdateDto = <TDocument extends IJsonApiWriteDocument = { data: JsonApiResourceObjectDto }>(
   entity: ClassType<object>,
@@ -236,6 +252,8 @@ export const getJsonApiUpdateDto = <TDocument extends IJsonApiWriteDocument = { 
 /**
  * The served resource object (`data`) for OpenAPI **response** schemas — the whole entity, not a write whitelist, so it
  * is built from the entity alone and cached per entity.
+ *
+ * @since 0.1.0
  */
 export const getJsonApiResourceObjectDto = (entity: ClassType<object>): IJsonApiResourceObjectDto => {
   const cached = resourceObjectRegistry.get(entity);
@@ -251,6 +269,9 @@ export const getJsonApiResourceObjectDto = (entity: ClassType<object>): IJsonApi
   return dto;
 };
 
+/**
+ * @since 0.1.0
+ */
 export const getJsonApiResourceIdentifierDto = (entity: ClassType<object>): typeof JsonApiResourceIdentifierDto => {
   const cached = identifierRegistry.get(entity);
 
@@ -1117,6 +1138,8 @@ const setClassName = (target: object, name: string): void => {
 /**
  * Drops the cached DTOs of an entity across every registry (create, update, resource object and identifier). Useful in
  * tests that re-instantiate the same class.
+ *
+ * @since 0.1.0
  */
 export const clearJsonApiDtoCache = (entity?: ClassType<object>): void => {
   if (entity) {

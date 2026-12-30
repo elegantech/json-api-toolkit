@@ -85,6 +85,8 @@ const applyFieldOptions = (
  * on an auto-detected managed column resolves to an unreadable, unwritable — but still filterable and sortable — field.
  * That is also why no precedence rule and no widening check are needed: a declaration more permissive than the ORM is
  * not expressible.
+ *
+ * @since 0.1.0
  */
 export const resolveJsonApiFieldAccess = (entityClass: ClassType<object>, property: string): IJsonApiFieldAccess => {
   let access: IJsonApiFieldAccess = {

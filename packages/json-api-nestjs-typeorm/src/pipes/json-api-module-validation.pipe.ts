@@ -13,6 +13,8 @@ import { hasJsonApiFilter, readQueryFilter } from './read-query-filter.js';
  *
  * That is why it is a class of its own. An application may add more `JsonApiValidationPipe`s, and none of them may read
  * a `filter` that has already been read.
+ *
+ * @internal
  */
 export class JsonApiModuleValidationPipe extends JsonApiValidationPipe {
   readonly #options: IJsonApiModuleOptions;

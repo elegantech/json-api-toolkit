@@ -35,6 +35,8 @@ type PaginationLinkKey = (typeof PAGINATION_LINK_KEYS)[number];
  * Expectation per pagination link: `true` requires the link to be present and non-null, `null` requires it to be
  * present and explicitly null, and a string requires an exact URL match (against the string link or a link object's
  * `href`).
+ *
+ * @since 0.1.0
  */
 export type PaginationLinksExpectation = Partial<Record<PaginationLinkKey, true | null | string>>;
 
@@ -173,6 +175,8 @@ const collectPaginationLinksIssues = (received: unknown, expected?: PaginationLi
 /**
  * `expect.extend`-compatible matchers over the JSON:API validators. Each matcher reports the full list of issues in its
  * failure message and supports `.not` negation.
+ *
+ * @since 0.1.0
  */
 export const jsonApiMatchers = {
   /**

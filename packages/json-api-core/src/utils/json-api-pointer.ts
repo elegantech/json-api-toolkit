@@ -29,6 +29,8 @@ const escapePointerSegment = (segment: string): string => segment.replaceAll('~'
  * - Empty input → empty pointer (whole document)
  *
  * Used for raw (non-JSON:API) bodies.
+ *
+ * @since 0.1.0
  */
 export const plainJsonPointerFromPath = (dotPath: string): string => {
   const segments = dotPath.split('.').filter((segment) => segment.length > 0);
@@ -51,6 +53,8 @@ export const plainJsonPointerFromPath = (dotPath: string): string => {
  * - `data.relationships.tags.data.0.id` → `/data/relationships/tags/data/0/id`
  *
  * Paths that do not match a known JSON:API shape are assumed to point at `data.attributes`.
+ *
+ * @since 0.1.0
  */
 export const jsonApiPointerFromPath = (dotPath: string): string => {
   const segments = dotPath.split('.').filter((segment) => segment.length > 0);

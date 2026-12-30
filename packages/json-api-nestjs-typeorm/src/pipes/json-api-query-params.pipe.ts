@@ -19,6 +19,8 @@ import { hasJsonApiFilter, readQueryFilter } from './read-query-filter.js';
  * It also reads the `filter` from the names of the URL when the global pipe of `JsonApiModule`, which runs first, did
  * not: it cannot tell that a query is a JSON:API one when the parameter has no class, or has one whose `filter` is not
  * marked with `@IsJsonApiFilter()`, and an application may not import the module.
+ *
+ * @internal
  */
 export class JsonApiQueryParamsPipe extends JsonApiValidationPipe {
   readonly #defaultType: Type<object>;
@@ -58,6 +60,9 @@ export class JsonApiQueryParamsPipe extends JsonApiValidationPipe {
 // The decorators name these classes instead of creating the pipe, so that Nest injects the options of the module.
 // Both dependencies are optional: a controller can be used without `JsonApiModule`, and gets the defaults.
 
+/**
+ * @internal
+ */
 @Injectable()
 export class JsonApiCollectionQueryParamsPipe extends JsonApiQueryParamsPipe {
   constructor(
@@ -68,6 +73,9 @@ export class JsonApiCollectionQueryParamsPipe extends JsonApiQueryParamsPipe {
   }
 }
 
+/**
+ * @internal
+ */
 @Injectable()
 export class JsonApiResourceQueryParamsPipe extends JsonApiQueryParamsPipe {
   constructor(

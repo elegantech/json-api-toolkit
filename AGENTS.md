@@ -48,6 +48,7 @@ What a task needs but does not go into the repo (notes, dumps, temporary output,
 - **A false positive is the exception, and it is silenced where it happens**: a disable comment on that line, with the reason and a link to where the defect of the tool is tracked. Prefer the comment to the configuration, which nobody revisits when the tool is fixed.
 - Before fixing a lint finding by hand, try `nub run fix:all`.
 - **Keep irrelevant/shallow thoughts outside of code documentation.** If it is necessary, add it as a `TODO` code comment.
+- **What a package gains carries `@since NEXT`**: an exported declaration, in its docblock, and a member added to a declaration already released. Lint checks the first and nothing checks the second ([CONTRIBUTING → Docblocks](./CONTRIBUTING.md#docblocks)).
 - **Verify before finishing.** A change is not done until, from the repo root, `nub run lint`, `nub run build`, `nub run test` and `nub run test:scripts` pass. Report failures honestly. The pre-commit hook runs `oxlint --fix`, whose autofixes can change types: run `nub run build` again after committing.
 
 ### Tests
@@ -88,7 +89,7 @@ apps/
 └── docs/                     # the documentation site (VitePress), published to GitHub Pages; private, not released
 examples/    # complete applications that consume the packages; the site embeds their files
 docs/        # design notes (see the index below)
-scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), release-comments.mjs (the comment and the `released` label a pull request and its issues get from the release that carries them), oxlint-plugin.mjs (the lint rules of this repo)
+scripts/     # pre-portless.sh, pack-into.sh (tarballs to smoke-test the packages in a consumer), use-nest-version.mjs (Nest CI legs), changelog.mjs (the entries of the package changelogs and their sections), since.mjs (the `@since NEXT` of the docblocks, given its version by each release), release-comments.mjs (the comment and the `released` label a pull request and its issues get from the release that carries them), oxlint-plugin.mjs (the lint rules of this repo)
 .github/     # the CI workflow (lint, build, test, the changeset check and the Node × Nest compat legs), the Changesets workflow (version pull request, publishing, release comments), the Docs workflow (builds and publishes the site) and the Nest version map of each leg
 .changeset/  # the Changesets config and the changes not released yet
 ```

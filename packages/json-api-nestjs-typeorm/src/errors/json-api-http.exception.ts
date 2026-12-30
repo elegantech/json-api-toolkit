@@ -34,6 +34,8 @@ const deriveHttpStatus = (errors: IJsonApiError[]): number => {
  * `options.cause` is Nest's own error-cause hook: an exception that clamps an upstream failure to a `502` should hand
  * the original error over, so the catch-all filter's log and the error reporter still show which call failed (see
  * `formatErrorChain`). The response body never carries it.
+ *
+ * @since 0.1.0
  */
 export class JsonApiHttpException extends HttpException {
   constructor(error: IJsonApiError | IJsonApiError[], httpStatus?: HttpStatus, options?: HttpExceptionOptions) {

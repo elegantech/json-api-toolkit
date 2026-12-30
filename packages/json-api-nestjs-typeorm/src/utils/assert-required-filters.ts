@@ -5,6 +5,9 @@ import { JSON_API_ERROR_CODES } from '#/errors/json-api-error-codes.js';
 import { JsonApiHttpException } from '#/errors/json-api-http.exception.js';
 import { formatFilterParameter, type IJsonApiError, type JsonApiFilterDto } from '@elegantech/json-api-core';
 
+/**
+ * @since 0.1.0
+ */
 export interface IAssertRequiredFiltersOptions {
   /**
    * Transport status of the refusal. `400` by default: a parameter the route requires is missing from the request. Pass
@@ -71,6 +74,8 @@ const singleValueOf = (leaf: unknown): string | undefined => {
  * bare value or an `$eq`, never a condition inside an `$or` group — but taken as an answer rather than as a refusal:
  * `undefined` when the path is absent or names no single value. For a collection that pins itself only when the caller
  * is bounded, and lists everything for one who is not.
+ *
+ * @since 0.1.0
  */
 export const readSingleFilterValue = (filter: JsonApiFilterDto | undefined, path: string): string | undefined =>
   singleValueOf(baseConditionLeaves(filter).get(path));
@@ -87,6 +92,8 @@ export const readSingleFilterValue = (filter: JsonApiFilterDto | undefined, path
  * condition inside an `$or` group does not count, since the other branches are not bound by it. The refusal is one
  * JSON:API error per unsatisfied path, all at once, each with `source.parameter` naming the parameter the client did
  * not send — so the answer says what is missing, not merely that something is.
+ *
+ * @since 0.1.0
  *
  * @example
  *   const { 'profile.id': profileId } = assertRequiredFilters(query.filter, ['profile.id']);

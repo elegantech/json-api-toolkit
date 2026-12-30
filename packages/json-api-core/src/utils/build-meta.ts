@@ -1,5 +1,8 @@
 import type { ICrudMetadata, IOpenEndedPageMetadata } from '../types/json-api.types.js';
 
+/**
+ * @since 0.1.0
+ */
 export const buildMeta = (
   totalItems: number,
   itemCount: number,
@@ -15,6 +18,8 @@ export const buildMeta = (
 
 /**
  * Meta of a page whose collection size is unknown: see {@link IOpenEndedPageMetadata}.
+ *
+ * @since 0.1.0
  */
 export const buildOpenEndedPageMeta = (
   itemCount: number,

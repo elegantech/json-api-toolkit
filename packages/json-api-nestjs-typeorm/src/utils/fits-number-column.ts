@@ -29,6 +29,8 @@ const SINGLE_PRECISION_TYPES: ReadonlySet<string> = new Set(['float4', 'real']);
  * Whether the column behind `propertyName` can hold the number `value` spells: an integer in digits for an integer
  * column, and any number for the rest. The driver decides the type, because the decorator may leave it out:
  * `@PrimaryGeneratedColumn()` is 32 bits in PostgreSQL and 64 in CockroachDB.
+ *
+ * @internal
  */
 export const fitsNumberColumn = (
   { connection }: EntityManager,

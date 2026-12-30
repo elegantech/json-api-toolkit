@@ -14,6 +14,8 @@ import { JSON_API_RAW_BODY_METADATA } from '#/constants.js';
  * since both receive the same `metatype`.
  *
  * The request-side counterpart of {@link JsonApiRawResponse}.
+ *
+ * @since 0.1.0
  */
 export const JsonApiRawBody = (): ClassDecorator => SetMetadata(JSON_API_RAW_BODY_METADATA, true);
 
@@ -32,6 +34,8 @@ export const JsonApiRawBody = (): ClassDecorator => SetMetadata(JSON_API_RAW_BOD
  * ```ts
  * const credentialsSchema = jsonApiRawBodySchema(z.object({ password: z.string().min(1) }));
  * ```
+ *
+ * @since 0.1.0
  */
 export const jsonApiRawBodySchema = <TSchema extends StandardSchemaV1>(schema: TSchema): TSchema => {
   Reflect.defineMetadata(JSON_API_RAW_BODY_METADATA, true, schema);
@@ -41,6 +45,8 @@ export const jsonApiRawBodySchema = <TSchema extends StandardSchemaV1>(schema: T
 
 /**
  * Whether a schema was marked with {@link jsonApiRawBodySchema}.
+ *
+ * @since 0.1.0
  */
 export const isJsonApiRawBodySchema = (schema: StandardSchemaV1): boolean =>
   Reflect.getMetadata(JSON_API_RAW_BODY_METADATA, schema) === true;

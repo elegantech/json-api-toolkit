@@ -7,12 +7,16 @@ import { getJsonApiResourceFieldOptions } from '#/decorators/json-api-resource-f
 /**
  * The static method through which a class describes its properties to Swagger. The `@nestjs/swagger` CLI plugin
  * generates one on every class it processes; the DTO factory sets one on every class it generates.
+ *
+ * @internal
  */
 export const OPENAPI_METADATA_FACTORY = '_OPENAPI_METADATA_FACTORY';
 
 /**
  * The OpenAPI documentation of one resource field, in Swagger's own keys. `examples` is a fresh, mutable array, as
  * `@ApiProperty` types it.
+ *
+ * @internal
  */
 export interface IJsonApiFieldDocumentation {
   description?: string;
@@ -23,6 +27,8 @@ export interface IJsonApiFieldDocumentation {
 
 /**
  * Which kind of field is documented. A relationship takes no example: its linkage has a fixed shape.
+ *
+ * @internal
  */
 export type JsonApiDocumentedField = 'attribute' | 'relationship';
 
@@ -56,6 +62,8 @@ const withoutExamples = ({
  * What `@JsonApiResourceField` documents on `property` — its documentation members, without the access ones. A
  * relationship that declares an example throws: the decorator cannot tell the two kinds of field apart, so the mistake
  * surfaces here, when a document is built, rather than being published as an example nothing could match.
+ *
+ * @internal
  */
 export const getDeclaredFieldDocumentation = (
   resource: ClassType<object>,
@@ -114,6 +122,8 @@ const getCommentFieldDocumentation = (resource: ClassType<object>, property: str
  * whatever it leaves out. The examples count as a single member — a declared `example` silences the JSDoc's `examples`
  * too, or the field would be published with both. A relationship keeps no JSDoc example: a code comment serves the
  * people reading the code as much as the API, and on a relationship it cannot describe the linkage.
+ *
+ * @internal
  */
 export const resolveFieldDocumentation = (
   resource: ClassType<object>,
@@ -136,6 +146,8 @@ export const resolveFieldDocumentation = (
  * Swagger merges this factory's output under what `@ApiProperty` already recorded on the class (`overrideExisting:
  * false`), so the declared documentation the factory also applies eagerly keeps its place, and the JSDoc only fills
  * what is left.
+ *
+ * @internal
  */
 export const documentedMetadataFactory =
   <TMetadata extends object>(
@@ -160,6 +172,8 @@ export const documentedMetadataFactory =
  * metadata to it would add it with whatever type the reflection metadata happens to hold. A declared example replaces
  * both of the class's example keys, for the same reason {@link resolveFieldDocumentation} counts them as one member.
  * Idempotent — the same declaration merged twice yields the same metadata.
+ *
+ * @internal
  */
 export const documentPlainResourceFields = (resource: ClassType<object>): void => {
   const prototype = resource.prototype as object;

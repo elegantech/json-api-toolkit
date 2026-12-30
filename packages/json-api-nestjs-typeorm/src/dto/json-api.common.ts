@@ -72,6 +72,8 @@ const getBoundResourceMetadata = (resourceEntity: ResourceClass | undefined): Js
 /**
  * A `type` other than the resource's. Only a non-empty string is compared: a missing, empty or malformed `type` is left
  * to the validators that require one, so it is not also reported as the wrong type.
+ *
+ * @since 0.1.0
  */
 @ValidatorConstraint({ name: 'MatchesResourceType', async: false })
 export class MatchesResourceTypeConstraint implements ValidatorConstraintInterface {
@@ -135,6 +137,9 @@ class ReadOnlyFieldConstraint implements ValidatorConstraintInterface {
   }
 }
 
+/**
+ * @since 0.1.0
+ */
 @ValidatorConstraint({ name: 'IdXorAttributes', async: false })
 export class IdXorAttributesConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
@@ -166,11 +171,15 @@ export class IdXorAttributesConstraint implements ValidatorConstraintInterface {
 
 /**
  * What a relationship object may carry beside `data`.
+ *
+ * @since 0.1.0
  */
 export const RELATIONSHIP_MEMBERS: readonly string[] = ['meta', 'links'];
 
 /**
  * What a resource object may carry beside `attributes` / `relationships`.
+ *
+ * @since 0.1.0
  */
 export const RESOURCE_OBJECT_MEMBERS: readonly string[] = ['meta', 'links', 'lid'];
 
@@ -178,6 +187,8 @@ export const RESOURCE_OBJECT_MEMBERS: readonly string[] = ['meta', 'links', 'lid
  * What a **write** document may carry beside `data`.
  *
  * `included` has no use in a request: the resources it holds are not written.
+ *
+ * @since 0.1.0
  */
 export const DOCUMENT_MEMBERS: readonly string[] = ['meta', 'links', 'jsonapi', 'included'];
 
@@ -185,6 +196,8 @@ export const DOCUMENT_MEMBERS: readonly string[] = ['meta', 'links', 'jsonapi', 
  * Declares members JSON:API allows on a kind of object but this layer neither reads nor validates. Declaring them is
  * what lets a client round-trip a document it just read: validation drops them before the handler runs, instead of
  * refusing the request over a member the spec permits.
+ *
+ * @since 0.1.0
  */
 export const allowJsonApiMembers = (prototype: object, members: readonly string[]): void => {
   for (const member of members) {
@@ -196,6 +209,8 @@ export const allowJsonApiMembers = (prototype: object, members: readonly string[
  * Abstract resource identifier object (JSON:API). Subclasses produced by the factory
  * `buildJsonApiResourceIdentifierDtoClass` bind a concrete entity to `resourceEntity` so the `type` field gets a
  * default and is validated.
+ *
+ * @since 0.1.0
  */
 export abstract class JsonApiResourceIdentifierDto<TType extends string = string> {
   @IsString()
@@ -248,6 +263,8 @@ const FORBIDDEN: IJsonApiErrorContext = { status: HttpStatus.FORBIDDEN, title: '
 /**
  * Declares members of a write document only to refuse them with `403`, `null` included. Without a declaration the pipe
  * would answer the `422` of a member that does not exist. The schema leaves them out: no request may carry them.
+ *
+ * @since 0.6.0
  */
 export const refuseReadOnlyFields = (prototype: object, fields: readonly string[]): void => {
   for (const field of fields) {
@@ -264,6 +281,8 @@ export const refuseReadOnlyFields = (prototype: object, fields: readonly string[
  * It is not an identifier with more members. An identifier inside a relationship gets the resource's `type` when it
  * leaves it out, while a resource object must name it, and a `type` the endpoint does not serve is a conflict, not a
  * validation failure.
+ *
+ * @since 0.2.0
  */
 export abstract class JsonApiResourceObjectDto {
   @Validate(MatchesResourceTypeConstraint, { context: TYPE_CONFLICT })
@@ -282,6 +301,8 @@ export abstract class JsonApiResourceObjectDto {
 
 /**
  * Wrapper that also accepts nested attributes for to-one relationship payloads carrying an inline create or update.
+ *
+ * @since 0.1.0
  */
 export class JsonApiDataWrapperDto<
   TAttributes,
@@ -330,6 +351,8 @@ const restrictIdFormat = (prototype: object, entityClass: ResourceClass): void =
  * Builds the base of the resource object a document carries as primary data, bound to `entityClass`: its `type` must be
  * the resource's. Its `id` is either `required`, a non-empty string in the format of the resource's key, or
  * `forbidden`, for a document that creates the resource.
+ *
+ * @since 0.2.0
  */
 export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
   entityClass: ResourceClass<TEntity>,
@@ -377,6 +400,8 @@ export function buildJsonApiResourceObjectDtoClass<TEntity extends object>(
 /**
  * Builds a concrete `JsonApiResourceIdentifierDto` subclass bound to a given entity. Used by the relationship DTO
  * factories.
+ *
+ * @since 0.1.0
  */
 export function buildJsonApiResourceIdentifierDtoClass<TEntity extends object>(
   entityClass: ResourceClass<TEntity>
@@ -417,6 +442,8 @@ export function buildJsonApiResourceIdentifierDtoClass<TEntity extends object>(
 
 /**
  * Builds a to-many relationship DTO: `{ data: IdentifierDto[] }`.
+ *
+ * @since 0.1.0
  */
 export function buildToManyRelationshipDtoClass<TDto extends JsonApiResourceIdentifierDto>(
   IdentifierDtoClass: ClassType<TDto>
@@ -441,6 +468,8 @@ export function buildToManyRelationshipDtoClass<TDto extends JsonApiResourceIden
  * With `nullable: false` the linkage must name a resource — `{ data: null }` answers 422 at `…/data` and the schema
  * drops the `nullable` flag. That is the shape of a relationship a write document **requires**: a `null` linkage names
  * nothing, so accepting it would leave the requirement satisfied by a document that supplies no related resource.
+ *
+ * @since 0.1.0
  */
 export function buildToOneRelationshipDtoClass<TDto extends JsonApiResourceIdentifierDto>(
   IdentifierDtoClass: ClassType<TDto>,
@@ -478,6 +507,8 @@ export function buildToOneRelationshipDtoClass<TDto extends JsonApiResourceIdent
 
 /**
  * Builds the data wrapper DTO that allows nested attribute payloads on one-to-one relationship creates / updates.
+ *
+ * @since 0.1.0
  */
 export function buildOneToOneDataDtoClass<TAttributes, TEntity extends object>(
   AttributesDtoClass: ClassType<TAttributes>,
@@ -509,6 +540,8 @@ export function buildOneToOneDataDtoClass<TAttributes, TEntity extends object>(
 /**
  * Builds a relationship DTO whose data field carries the `JsonApiDataWrapperDto` produced by
  * `buildOneToOneDataDtoClass`.
+ *
+ * @since 0.1.0
  */
 export function buildOneToOneRelationshipDtoClass<TAttributes, TType extends string>(
   OneToOneDataDtoClass: ClassType<JsonApiDataWrapperDto<TAttributes, TType>>
@@ -524,14 +557,23 @@ export function buildOneToOneRelationshipDtoClass<TAttributes, TType extends str
   return ToOneRelationshipWithAttributesDto;
 }
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiRelationship<TType extends string = string> = {
   data: JsonApiResourceIdentifierDto<TType> | JsonApiResourceIdentifierDto<TType>[] | null;
 };
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiRelationshipWithAttributes<TType extends string, TAttributes> = {
   data: JsonApiDataWrapperDto<TAttributes, TType> | null;
 };
 
+/**
+ * @since 0.1.0
+ */
 export type JsonApiRelationshipsObject<TRelationshipNames extends string> = {
   [K in TRelationshipNames]: JsonApiRelationship | JsonApiRelationshipWithAttributes<string, Record<string, unknown>>;
 };

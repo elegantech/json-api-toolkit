@@ -10,8 +10,14 @@ import {
   plainJsonPointerFromPath,
 } from '@elegantech/json-api-core';
 
+/**
+ * @since 0.1.0
+ */
 export type ValidationLocation = 'body' | 'query' | 'params' | 'headers' | 'custom';
 
+/**
+ * @since 0.1.0
+ */
 export interface IMapToJsonApiErrorsOptions {
   /**
    * Emit plain RFC 6901 JSON Pointers for body errors (`/credentials/password`) instead of JSON:API resource pointers
@@ -25,12 +31,17 @@ export interface IMapToJsonApiErrorsOptions {
  * What a class-validator constraint may set, through the `context` of its decorator, on the errors it raises. A failure
  * that is not a validation failure names its own status and title: a resource object of a type the endpoint does not
  * serve is a conflict (`409`), and an id in a document that creates a resource is forbidden (`403`).
+ *
+ * @since 0.2.0
  */
 export interface IJsonApiErrorContext {
   status?: HttpStatus;
   title?: string;
 }
 
+/**
+ * @since 0.1.0
+ */
 export interface IMapStandardSchemaIssuesOptions extends IMapToJsonApiErrorsOptions {
   /**
    * The value that was validated. Used to echo the offending value under `meta.value`, so a schema-validated body
@@ -76,6 +87,9 @@ const buildSource = (where: ValidationLocation, path: string, rawBody: boolean):
   return undefined;
 };
 
+/**
+ * @since 0.1.0
+ */
 export const mapToJsonApiErrors = (
   errors: ValidationError[],
   where: ValidationLocation,
@@ -190,6 +204,8 @@ const resolveIssueValue = (root: unknown, path: StandardSchemaIssuePath | undefi
  * Unlike a class-validator constraint, a Standard Schema issue carries no machine-readable identifier, so the emitted
  * errors have no `code`; the human-readable `message` becomes `detail`. An issue with no path describes the document as
  * a whole (a refinement over the whole body, say) and is emitted without a `source`.
+ *
+ * @since 0.1.0
  */
 export const mapStandardSchemaIssuesToJsonApiErrors = (
   issues: readonly StandardSchemaV1.Issue[],
@@ -251,6 +267,9 @@ const looksLikeHeaders = (value: unknown): boolean => {
   return sample.some((key) => HEADER_HINTS.has(key) || key.startsWith('x-'));
 };
 
+/**
+ * @since 0.1.0
+ */
 export const detectValidationLocation = (metadata: ArgumentMetadata, value: unknown): ValidationLocation => {
   switch (metadata.type) {
     case 'body': {

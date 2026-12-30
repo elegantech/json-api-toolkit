@@ -94,6 +94,25 @@ Pre-commit, `lint-staged` runs the same pipeline over staged files (see `lint-st
 }
 ```
 
+## Docblocks
+
+What a package exports states the version that added it, so a declaration read in an editor shows whether the installed version has it.
+
+- **Every exported declaration of `packages/*/src` carries [`@since`](https://jsdoc.app/tags-since)** with the version of its package that added it, or `@internal` when no entry point of the package exports it. The lint rule `toolkit/since-tag` checks it; specs and `test-support` are exempt.
+- **A change writes `@since NEXT`.** The version that will carry it is unknown until Changesets writes the version pull request, where `scripts/since.mjs` replaces the placeholder with the new version of the package.
+- **A member takes its own `@since` only when it arrives after its declaration**: a property added to an interface, a method added to a class, a key added to a constant. One without the tag is as old as what declares it.
+- **A later `@since` with a description records an addition that has no docblock of its own**, such as a parameter of a function. It is not a changelog: a fix, and whatever else leaves what a caller writes and reads as it was, stays in `CHANGELOG.md`. The ones that describe a `0.x` version are deleted when 1.0 is released.
+
+```ts
+/**
+ * Builds the query string of a request.
+ *
+ * @since 0.3.0
+ * @since NEXT Accepts the `encode` parameter.
+ */
+export function toQueryString(query: IQuery, encode = true): string;
+```
+
 ## Adding a package
 
 1. Create `packages/<name>/package.json` with `"name": "@elegantech/<name>"`, `"type": "module"`, and the standard scripts (`build`, `test`, `lint:types` at minimum) so [Turborepo](https://turborepo.dev/) picks them up.
@@ -263,9 +282,9 @@ Add cursor pagination helpers.
 Limit an `include` path to three relationships. A client that asked for a longer one, such as `a.b.c.d`, now gets a `400`, and has to ask for what lies beyond the third in another request.
 ```
 
-**Changelogs.** The summary becomes an entry of the package's changelog, with a link to the commit that added the changeset, under a section taken from the type of that commit: `feat` goes to Features, `fix` to Bug Fixes, `perf` to Performance Improvements, `revert` to Reverts, `refactor` to Code Refactoring, `build` to Build System, `docs` to Documentation and any other type to Other Changes. So commit the changeset together with the change it describes. When the type of that commit does not fit, start the summary with the right one (`fix: …`): it wins, and it is left out of the entry. A `major` bump always goes to Breaking Changes. `scripts/changelog.mjs` does both halves: it writes the entries for Changesets and, right after `changeset version`, groups them into those sections (`nub run release:version` runs the two).
+**Changelogs.** The summary becomes an entry of the package's changelog, with a link to the commit that added the changeset, under a section taken from the type of that commit: `feat` goes to Features, `fix` to Bug Fixes, `perf` to Performance Improvements, `revert` to Reverts, `refactor` to Code Refactoring, `build` to Build System, `docs` to Documentation and any other type to Other Changes. So commit the changeset together with the change it describes. When the type of that commit does not fit, start the summary with the right one (`fix: …`): it wins, and it is left out of the entry. A `major` bump always goes to Breaking Changes. `scripts/changelog.mjs` does both halves: it writes the entries for Changesets and, right after `changeset version`, groups them into those sections (`nub run release:version` runs the two, and then resolves the `@since NEXT` of the [docblocks](#docblocks)).
 
-**Releases.** On every push to `main` the `Changesets` workflow does one of two things. While changesets are pending, it opens or updates the pull request `chore(changesets): apply changesets`, which applies them: it bumps the versions, writes each `CHANGELOG.md` and deletes the changeset files. Once that pull request is merged, it publishes the versions npm does not have yet, tags them (`<package>@<version>`) and creates their GitHub releases. So merging that pull request is what releases: never edit a `version` or a `CHANGELOG.md` by hand.
+**Releases.** On every push to `main` the `Changesets` workflow does one of two things. While changesets are pending, it opens or updates the pull request `chore(changesets): apply changesets`, which applies them: it bumps the versions, writes each `CHANGELOG.md`, gives each `@since NEXT` its version and deletes the changeset files. Once that pull request is merged, it publishes the versions npm does not have yet, tags them (`<package>@<version>`) and creates their GitHub releases. So merging that pull request is what releases: never edit a `version` or a `CHANGELOG.md` by hand.
 
 **Release comments.** After publishing, the workflow comments on the pull request of every change in those releases, and on the issues that pull request closes, with a link to each release that carries it and to that version on npm, and gives them the `released` label. `scripts/release-comments.mjs` finds them from the commit each changelog entry links to, so a change without a changeset gets no comment. If the step fails half way, run the script by hand with the packages that were published: it skips whatever already has its comment, and `--dry-run` lists the comments without writing anything.
 

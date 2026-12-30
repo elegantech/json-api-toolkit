@@ -98,6 +98,8 @@ const messageFromBody = (body: unknown): string | undefined => {
  * {@link JSON_API_SERVER_ERROR_REPORTER}; 4xx are left to the application's access log. Uses the `@nestjs/common`
  * `Logger`, which routes through whatever logger the app wires via `app.useLogger` — so this package gains no
  * logging-framework dependency, and no error-tracking one either.
+ *
+ * @since 0.1.0
  */
 @Catch()
 export class JsonApiAllExceptionsFilter implements ExceptionFilter {

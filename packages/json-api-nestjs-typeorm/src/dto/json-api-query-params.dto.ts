@@ -40,6 +40,8 @@ export {
  *
  * It also marks the `filter` of a query DTO as one to translate: the pipes of this package read its URL names
  * (`filter[age][gte]`) into that shape before validating it.
+ *
+ * @since 0.1.0
  */
 export function IsJsonApiFilter(validationOptions: ValidationOptions = {}) {
   return function (object: object, propertyName: string): void {
@@ -73,6 +75,9 @@ export function IsJsonApiFilter(validationOptions: ValidationOptions = {}) {
 /**
  * Swagger reference for the supported `filter[field][operator]=value` operators. Surfaced by the query-params OpenAPI
  * decorators.
+ *
+ * @since 0.1.0
+ * @since 0.4.0 Names each operator without the `$` prefix.
  */
 export class JsonApiFilterOperators {
   @ApiProperty({ required: false, description: 'Equality match.', example: 'filter[field][eq]=value' })
@@ -137,6 +142,8 @@ export class JsonApiFilterOperators {
 /**
  * Collection query parameters: pagination + `include`, `sort`, `fields`, `filter`. Members are hidden from the model
  * schema (`@ApiHideProperty`) and documented instead as discrete `@ApiQuery` params by the query-params decorators.
+ *
+ * @since 0.1.0
  */
 export class JsonApiQueryParamsDto {
   /**
@@ -214,6 +221,8 @@ export class JsonApiQueryParamsDto {
 /**
  * Single-resource query parameters: `include`, `fields`, `filter` (no `sort` / `page` — a member fetch returns at most
  * one resource).
+ *
+ * @since 0.1.0
  */
 export class JsonApiSingleQueryParamsDto extends OmitType(JsonApiQueryParamsDto, ['sort', 'page'] as const) {}
 
@@ -221,6 +230,8 @@ export class JsonApiSingleQueryParamsDto extends OmitType(JsonApiQueryParamsDto,
  * Delete query parameters: the single-resource set plus `forceDelete` — `?forceDelete=true` performs a hard delete. By
  * default resources are soft-deleted when the entity supports it (services may still refuse hard deletes per
  * resource).
+ *
+ * @since 0.1.0
  */
 export class JsonApiDeleteQueryParamsDto extends JsonApiSingleQueryParamsDto {
   @IsOptional()

@@ -38,6 +38,8 @@ export type { IJsonApiFieldAccess, IJsonApiResourceFieldOptions } from '@elegant
  * that wants the parent's restriction too states both members explicitly — `{ hidden: true, readOnly: true }` — which
  * reads completely at the point of declaration. The same goes for the documentation members: a subclass that redeclares
  * a property states its `description` again or goes without one.
+ *
+ * @since 0.1.0
  */
 export const JsonApiResourceField = (options: IJsonApiResourceFieldOptions): PropertyDecorator => {
   return (target, propertyKey) => {
@@ -58,6 +60,8 @@ export const JsonApiResourceField = (options: IJsonApiResourceFieldOptions): Pro
  *
  * This is the declaration, not the resolved access: prefer `resolveJsonApiFieldAccess` (`#/utils/`) unless you
  * specifically need to know whether something was declared at all.
+ *
+ * @since 0.1.0
  */
 export const getJsonApiResourceFieldOptions = (
   resourceClass: ResourceClass,

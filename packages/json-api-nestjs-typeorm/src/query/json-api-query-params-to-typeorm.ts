@@ -565,6 +565,8 @@ const expandGroup = (
  *
  * Errors name each parameter as a URL spells it (`filter[relation.field][op]`), wherever the filter came from.
  *
+ * @since 0.1.0
+ *
  * @param manager Tells how large a number each column can hold. Without it only its digits are checked.
  *
  * @throws JsonApiHttpException 400 when a filter targets a field/relation the resource does not have, one it declares
@@ -623,6 +625,8 @@ export function buildWhere<TEntity extends object>(
  * `hidden` alone does not make a field unsortable — the axes are independent — so ordering by a hidden column stays
  * possible (and observable) until the resource declares `sortable: false`.
  *
+ * @since 0.1.0
+ *
  * @throws JsonApiHttpException 400 listing every unsortable field.
  */
 export function buildOrder<TEntity extends object>(
@@ -677,6 +681,8 @@ export function buildOrder<TEntity extends object>(
  *
  * A path may return to a resource type it has been through, such as `author.articles` or the `parent` of a category: it
  * leads to other resources, so it is loaded like any other.
+ *
+ * @since 0.1.0
  *
  * @throws JsonApiHttpException 400 listing every unknown, refused or too long relation path.
  */
@@ -787,6 +793,8 @@ export function buildRelations<TEntity extends object>(
 /**
  * Builds a TypeORM `select` from `?fields[type]=`, always including the id column. A relationship the fieldset names
  * adds the column its linkage is read from, when it has one: what `include` loads does not depend on this `select`.
+ *
+ * @since 0.1.0
  */
 export function buildSelect<TEntity extends object>(
   entityClass: ClassType<TEntity>,
@@ -851,6 +859,8 @@ export function buildSelect<TEntity extends object>(
 /**
  * Builds the full TypeORM `FindManyOptions` from JSON:API collection query params: filter → where, sort → order,
  * include → relations, fields → select, page → skip/take. `manager` is the one of {@link buildWhere}.
+ *
+ * @since 0.1.0
  */
 export function buildFindManyOptions<TEntity extends object>(
   entityClass: ClassType<TEntity>,
@@ -905,6 +915,8 @@ export function buildFindManyOptions<TEntity extends object>(
 /**
  * Builds `FindOneOptions` from single-resource query params (filter → where, include → relations, fields → select).
  * Callers add the primary-key `where`.
+ *
+ * @since 0.1.0
  */
 export function buildFindOneOptions<TEntity extends object>(
   entityClass: ClassType<TEntity>,

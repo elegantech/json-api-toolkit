@@ -7,6 +7,8 @@
  * to ORM query operators.
  *
  * The `$valueInAnyKey*` and `$array*` operators are Postgres-specific on the server side (jsonb / array columns).
+ *
+ * @since 0.1.0
  */
 export const FILTER_OPERATORS = [
   '$eq',
@@ -27,6 +29,12 @@ export const FILTER_OPERATORS = [
   '$isnull',
 ] as const;
 
+/**
+ * @since 0.1.0
+ */
 export type FilterOp = (typeof FILTER_OPERATORS)[number];
 
+/**
+ * @since 0.1.0
+ */
 export const ALLOWED_OPERATORS = new Set<FilterOp>(FILTER_OPERATORS);

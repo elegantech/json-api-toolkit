@@ -394,14 +394,24 @@ export default defineConfig({
       },
     },
     {
+      // What a package ships states when it arrived: each exported declaration carries `@since`, or `@internal` when
+      // no entry point exports it. Specs and test-support are not shipped (turned off in the overrides below).
+      files: ['packages/*/src/**'],
+      rules: {
+        'toolkit/since-tag': 'error',
+      },
+    },
+    {
       files: ['packages/json-api-nestjs-typeorm/src/test-support/**'],
       rules: {
         'no-restricted-imports': ['error', { paths: [VITEST_IS_TEST_ONLY] }],
+        'toolkit/since-tag': 'off',
       },
     },
     {
       files: ['**/*.{test,spec,e2e-spec}.ts'],
       rules: {
+        'toolkit/since-tag': 'off',
         // No Vitest globals: import test APIs (describe/it/expect/vi, etc.) explicitly.
         'vitest/prefer-importing-vitest-globals': 'error',
         // Tests are exactly where importing from 'vitest' is allowed.

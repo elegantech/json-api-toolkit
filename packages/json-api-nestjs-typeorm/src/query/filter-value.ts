@@ -1,5 +1,8 @@
 import { isBooleanColumnType, isNumericColumnType } from '#/entity/entity-metadata.js';
 
+/**
+ * @internal
+ */
 export type FilterValue = string | number | boolean | null;
 
 const BOOLEANS: ReadonlyMap<string, boolean> = new Map([
@@ -29,6 +32,8 @@ const toNumber = (value: string): number | string => {
  * matches a field with no value.
  *
  * `findFilterValueDefect` goes first, so the text is one the column can hold.
+ *
+ * @internal
  */
 export const toFilterValue = (value: unknown, type: unknown): FilterValue => {
   if (value === null) {

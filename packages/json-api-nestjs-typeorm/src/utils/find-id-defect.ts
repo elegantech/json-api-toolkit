@@ -11,6 +11,8 @@ import { INTEGER_ID_PATTERN, resolveResourceIdFormat } from './resource-id-forma
 /**
  * Why the key of the entity could never hold `id`, in words for whoever sent it, or `undefined` when it could. The size
  * of an integer is checked only with `manager`.
+ *
+ * @internal
  */
 export const findIdDefect = (
   entityClass: ClassType<object>,

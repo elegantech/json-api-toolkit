@@ -9,6 +9,8 @@ const reflector = new Reflector();
 
 /**
  * Resolves the JSON:API resource type for an entity class. Throws if no `@JsonApiResource()` metadata is attached.
+ *
+ * @since 0.1.0
  */
 export const getJsonApiResourceType = <TEntity extends object>(
   entity: ResourceClass<TEntity>
@@ -24,6 +26,8 @@ export const getJsonApiResourceType = <TEntity extends object>(
 
 /**
  * Resolves the full metadata object for an entity class, or `undefined` if the decorator was not applied.
+ *
+ * @since 0.1.0
  */
 export const getJsonApiResourceMetadata = <TEntity extends object>(
   entity: ResourceClass<TEntity>

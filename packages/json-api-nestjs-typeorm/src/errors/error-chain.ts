@@ -17,6 +17,8 @@ const describeError = (error: unknown): string => {
  * upstream failure still says which call failed and why. Only `stack` / `message` are read — never the error's other
  * properties — because that is where a database error carries the statement's parameters and an HTTP client error its
  * request body and headers.
+ *
+ * @since 0.1.0
  */
 export const formatErrorChain = (error: unknown): string => {
   const parts = [describeError(error)];

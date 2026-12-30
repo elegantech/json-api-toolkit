@@ -32,6 +32,8 @@ const resolveRelationTarget = (type: unknown): ClassType<object> | undefined => 
 /**
  * Maps each relation property name on an entity to its target entity class, derived from TypeORM relation metadata (no
  * live connection required). Used to validate `?include` paths and recurse into nested relations.
+ *
+ * @since 0.1.0
  */
 export const getRelationTargetMap = (entityClass: ClassType<object>): Map<string, ClassType<object>> => {
   const map = new Map<string, ClassType<object>>();
@@ -53,6 +55,8 @@ export const getRelationTargetMap = (entityClass: ClassType<object>): Map<string
  * is exposed as relationship linkage) by reading the same declaration that exposes the FK. Function-form
  * `@RelationId((e) => e.x)` selectors can't be resolved statically and are skipped (the toolkit convention uses the
  * string form).
+ *
+ * @since 0.1.0
  */
 export const getRelationIdMirrorMap = (entityClass: ClassType<object>): Map<string, string> => {
   const map = new Map<string, string>();
@@ -70,6 +74,8 @@ export const getRelationIdMirrorMap = (entityClass: ClassType<object>): Map<stri
  * The property the linkage of a to-one relation is read from while the relation itself is not loaded: `<relation>Id`, a
  * `@RelationId` mirror or a column of that name. The serializer reads it and the `select` of a sparse fieldset has to
  * bring it, so both ask here.
+ *
+ * @since 0.7.0
  */
 export const getToOneLinkageKey = (relation: string): string => `${relation}Id`;
 
@@ -77,6 +83,8 @@ export const getToOneLinkageKey = (relation: string): string => `${relation}Id`;
  * Validated, non-column, non-relation properties — the entity's **computed attributes** (e.g. display fields populated
  * in `@AfterLoad`). They belong to the serialized `attributes` and the sparse-fieldset surface, but carry no database
  * column: they cannot narrow the SQL select nor back `filter`/`sort`, and they document as `readOnly`.
+ *
+ * @since 0.1.0
  */
 export const getEntityComputedAttributeKeys = (entityClass: ClassType<object>): string[] => {
   const validationKeys = getMetadataStorage()
@@ -93,6 +101,8 @@ export const getEntityComputedAttributeKeys = (entityClass: ClassType<object>): 
 
 /**
  * Maps each column property name on an entity to its declared TypeORM column type.
+ *
+ * @since 0.1.0
  */
 export const getColumnTypeMap = (entityClass: ClassType<object>): Map<string, unknown> => {
   const map = new Map<string, unknown>();
@@ -106,6 +116,8 @@ export const getColumnTypeMap = (entityClass: ClassType<object>): Map<string, un
 
 /**
  * True when a TypeORM column type denotes a UUID column.
+ *
+ * @since 0.1.0
  */
 export const isUuidColumnType = (type: unknown): boolean => typeof type === 'string' && type.toLowerCase() === 'uuid';
 
@@ -125,6 +137,8 @@ const INTEGER_COLUMN_TYPES = new Set([
 /**
  * True when a TypeORM column type denotes an integer column. `Number` counts: TypeORM records it for a column declared
  * without a type, `@PrimaryGeneratedColumn()` among them, and such a column is an integer by default.
+ *
+ * @since 0.2.0
  */
 export const isIntegerColumnType = (type: unknown): boolean =>
   type === Number || (typeof type === 'string' && INTEGER_COLUMN_TYPES.has(type.toLowerCase()));
@@ -144,12 +158,16 @@ const DECIMAL_COLUMN_TYPES = new Set([
 
 /**
  * True when a TypeORM column type denotes a number, an integer or not.
+ *
+ * @since 0.6.0
  */
 export const isNumericColumnType = (type: unknown): boolean =>
   isIntegerColumnType(type) || (typeof type === 'string' && DECIMAL_COLUMN_TYPES.has(type.toLowerCase()));
 
 /**
  * True when a TypeORM column type denotes a boolean column.
+ *
+ * @since 0.6.0
  */
 export const isBooleanColumnType = (type: unknown): boolean =>
   type === Boolean || (typeof type === 'string' && ['bool', 'boolean'].includes(type.toLowerCase()));
@@ -166,6 +184,8 @@ const DATE_COLUMN_TYPES = new Set([
 
 /**
  * True when a TypeORM column type denotes a date, with its time or without it.
+ *
+ * @since 0.6.0
  */
 export const isDateColumnType = (type: unknown): boolean =>
   type === Date || (typeof type === 'string' && DATE_COLUMN_TYPES.has(type.toLowerCase()));
@@ -174,12 +194,16 @@ const TIME_COLUMN_TYPES = new Set(['time', 'time with time zone', 'time without 
 
 /**
  * True when a TypeORM column type denotes a time with no date.
+ *
+ * @since 0.6.0
  */
 export const isTimeColumnType = (type: unknown): boolean =>
   typeof type === 'string' && TIME_COLUMN_TYPES.has(type.toLowerCase());
 
 /**
  * Property names of the entity's Postgres array columns (`array: true`).
+ *
+ * @since 0.1.0
  */
 export const getArrayColumnSet = (entityClass: ClassType<object>): Set<string> => {
   const set = new Set<string>();

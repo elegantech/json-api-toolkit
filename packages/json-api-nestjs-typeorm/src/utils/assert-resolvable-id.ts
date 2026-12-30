@@ -20,6 +20,8 @@ import { getJsonApiResourceMetadata } from './json-api-resource-type.js';
  * criteria a real lookup would have used. The error also carries the reason, as `idDefect`, and the filters answer it
  * with a code of its own, `json-api/INVALID_RESOURCE_ID`: a client that built the URL wrong can tell it from a resource
  * that is gone.
+ *
+ * @since 0.1.0
  */
 export const assertResolvableId = (
   entityClass: ClassType<object>,

@@ -29,6 +29,8 @@ import { INTEGER_ID_PATTERN } from '#/utils/resource-id-format.js';
 
 /**
  * The column a condition of a filter is about.
+ *
+ * @internal
  */
 export interface IFilterColumn {
   entityClass: ClassType<object>;
@@ -40,6 +42,8 @@ export interface IFilterColumn {
 /**
  * Why a column cannot hold a value. `code` is the one class-validator gives to the same mistake in the body of a
  * request, so a client handles both alike.
+ *
+ * @internal
  */
 export interface IFilterValueDefect {
   code: string;
@@ -91,6 +95,8 @@ const kindOf = ({ entityClass, propertyName, type }: IFilterColumn): ColumnKind 
 /**
  * Whether the column takes the operators that look for a pattern. One whose type is unknown gets the benefit of the
  * doubt.
+ *
+ * @internal
  */
 export const takesPatterns = (column: IFilterColumn): boolean => !column.isArray && kindOf(column) === undefined;
 
@@ -225,6 +231,8 @@ const findDefect = (
  * size of a number is checked only with `manager`, which knows the database.
  *
  * Without this the database refuses the query, and the mistake of a client comes back as a `500`.
+ *
+ * @internal
  */
 export const findFilterValueDefect = (
   value: string,
@@ -247,6 +255,8 @@ const ARRAY_MEMBER_PATTERN = /"(?<quoted>(?:[^"\\]|\\.)*)"|(?<plain>[^{}",\\\s]+
 
 /**
  * The same for a value compared with a whole array, and not with its members.
+ *
+ * @internal
  */
 export const findArrayDefect = (
   value: string,
@@ -273,6 +283,8 @@ export const findArrayDefect = (
 
 /**
  * The same for the value of `isnull`, which is a boolean whatever the column is.
+ *
+ * @internal
  */
 export const findIsNullDefect = (value: string): IFilterValueDefect | undefined => {
   const { accepts, code, reason } = RULES.boolean;
@@ -282,6 +294,8 @@ export const findIsNullDefect = (value: string): IFilterValueDefect | undefined 
 
 /**
  * The same for the text of any value: PostgreSQL has no null character, not even in a text column.
+ *
+ * @internal
  */
 export const findTextDefect = (value: string): IFilterValueDefect | undefined =>
   value.includes('\0') ? { code: 'IsJsonApiFilter', reason: 'it has a null character' } : undefined;

@@ -8,6 +8,8 @@ import { JSON_API_ERROR_CODES } from './json-api-error-codes.js';
  * The error for a query parameter an endpoint does not read. JSON:API asks for a `400` there, and not for the `422` of
  * a parameter the endpoint reads and whose value is wrong.
  *
+ * @internal
+ *
  * @see {@link https://jsonapi.org/format/1.1/#query-parameters-custom}
  */
 export const buildUnsupportedQueryParameterError = (parameter: string): IJsonApiError => ({

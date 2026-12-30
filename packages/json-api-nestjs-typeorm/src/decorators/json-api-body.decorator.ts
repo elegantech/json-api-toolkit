@@ -8,6 +8,8 @@ import { JSON_API_BODY_METADATA_KEY, JSON_API_EXTRA_MODELS_KEY, JSON_API_MEDIA_T
 /**
  * Replaces `@Body()` while overriding the JSON:API request body schema in Swagger and exposing the bound DTO via
  * reflection metadata so downstream decorators / interceptors can introspect the body shape.
+ *
+ * @since 0.1.0
  */
 export const JsonApiBody = <TBody>(dto?: ClassType<TBody>, description?: string): ParameterDecorator => {
   return (target, propertyKey, parameterIndex) => {

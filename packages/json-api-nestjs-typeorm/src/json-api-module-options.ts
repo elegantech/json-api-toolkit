@@ -7,6 +7,8 @@ import type { IJsonApiValidationOptions } from '#/pipes/json-api-validation.pipe
  *
  * `JsonApiModule` is global and exports it, so any provider can inject it — the incoming-headers guard that
  * `@JsonApiController` attaches in the application's own modules among them.
+ *
+ * @since 0.1.0
  */
 export const JSON_API_MODULE_OPTIONS = 'JSON_API_MODULE_OPTIONS';
 
@@ -16,6 +18,8 @@ export const JSON_API_MODULE_OPTIONS = 'JSON_API_MODULE_OPTIONS';
  * Strict by default: the `Accept` header must name `application/vnd.api+json`, or the request answers `406`, and a body
  * must be sent as it, or the request answers `415`. Each option relaxes one case by reading what the client sent as the
  * JSON:API media type, so the request is served as JSON:API.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiNegotiationOptions {
   /**
@@ -35,6 +39,8 @@ export interface IJsonApiNegotiationOptions {
    * `415` or `406`. For clients whose HTTP library adds `charset=utf-8` to a JSON body on its own. The specification
    * allows no parameter other than `ext` and `profile`, so an application does not conform while this is on. Defaults
    * to `false`.
+   *
+   * @since 0.9.0
    */
   ignoreCharset?: boolean;
 }
@@ -46,6 +52,8 @@ export interface IJsonApiNegotiationOptions {
  * classes are being decorated — the page size baked into the generated OpenAPI parameters, for one — cannot be
  * configured this way, because decoration runs long before any module is instantiated. Offering them here would produce
  * a setting that appears to work and silently does not.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiModuleOptions {
   /**
@@ -71,6 +79,8 @@ export interface IJsonApiModuleOptions {
    *
    * While it is on, the last brackets are an operator whenever they name one: `filter[author][in]` compares `author`,
    * and a field called `in` is written `filter[author.in]`.
+   *
+   * @since 0.4.0
    */
   legacyFilterNames?: boolean;
 
@@ -79,6 +89,8 @@ export interface IJsonApiModuleOptions {
    * fieldset then leaves out attributes only. For an application with clients already released that send a fieldset and
    * read relationships it does not name; the specification counts relationships among the fields, so it does not
    * conform while this is on. Defaults to `false`, and will be removed in 1.0.
+   *
+   * @since 0.7.0
    */
   legacySparseFieldsets?: boolean;
 }

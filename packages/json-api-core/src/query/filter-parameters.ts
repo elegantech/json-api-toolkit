@@ -3,6 +3,9 @@ import type { JsonApiFilterDto } from './query-param.types.js';
 import { isOperatorObject, isPlainObject } from './filter-grammar.js';
 import { ALLOWED_OPERATORS, FILTER_OPERATORS, type FilterOp } from './filter-operators.js';
 
+/**
+ * @since 0.4.0
+ */
 export interface IFilterParametersOptions {
   /**
    * Also reads the names of earlier versions, which the specification does not allow: operators and groups with a `$`,
@@ -15,6 +18,9 @@ export interface IFilterParametersOptions {
   legacyNames?: boolean;
 }
 
+/**
+ * @since 0.4.0
+ */
 export interface IFilterParameterError {
   /**
    * The parameter as the client wrote it, e.g. `filter[age][$gte]`.
@@ -27,6 +33,9 @@ export interface IFilterParameterError {
   detail: string;
 }
 
+/**
+ * @since 0.4.0
+ */
 export interface IParsedFilterParameters {
   /**
    * The structure the toolkit reads, with `$` operators and nested relations. It lacks the parameters in `errors`.
@@ -79,6 +88,8 @@ const namesOf = (path: readonly string[], operator?: string): string[] => [
 
 /**
  * The name of the parameter that filters `path`: `(['author', 'name'], '$ilike')` is `filter[author.name][ilike]`.
+ *
+ * @since 0.4.0
  */
 export const formatFilterParameter = (path: readonly string[], operator?: string): string =>
   `filter${inBrackets(namesOf(path, operator))}`;
@@ -259,6 +270,8 @@ const CLASH_DETAIL =
  * `$or`.
  *
  * Whether a field exists, or takes the operator, is not checked here.
+ *
+ * @since 0.4.0
  */
 export const parseFilterParameters = (
   parameters: Readonly<Record<string, unknown>>,

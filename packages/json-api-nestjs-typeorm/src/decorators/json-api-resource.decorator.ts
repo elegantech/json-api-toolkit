@@ -12,6 +12,8 @@ export {
 /**
  * Class decorator that attaches JSON:API resource metadata, intended to be applied on TypeORM entities (or any plain
  * resource class).
+ *
+ * @since 0.1.0
  */
 export const JsonApiResource = Reflector.createDecorator<IJsonApiResourceMetadataInput, JsonApiResourceMetadata>({
   key: 'JsonApiResourceMetadata',

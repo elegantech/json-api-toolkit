@@ -18,6 +18,8 @@ const declaresFilter = (parameterClass: ParameterClass): boolean =>
  * Whether the class of a query parameter has a `filter` guarded by `@IsJsonApiFilter()`: the DTOs of this package, and
  * the ones an application derives from them. Each ancestor is asked too, because class-validator leaves out the
  * inherited constraints of a property that a subclass decorates again.
+ *
+ * @internal
  */
 export const hasJsonApiFilter = (parameterClass: ParameterClass): boolean => {
   const known = classesWithFilter.get(parameterClass);
@@ -45,6 +47,8 @@ export const hasJsonApiFilter = (parameterClass: ParameterClass): boolean => {
  * refuse them.
  *
  * @throws JsonApiHttpException 400 with one error for each parameter whose name is not valid.
+ *
+ * @internal
  */
 export const readQueryFilter = (query: unknown, legacyNames: boolean): unknown => {
   if (!isPlainObject(query) || !isPlainObject(query['filter'])) {

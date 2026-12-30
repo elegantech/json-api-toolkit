@@ -3,6 +3,8 @@ import { JSON_API_MEDIA_TYPE } from '../constants.js';
 /**
  * True when a `Accept` / `Content-Type`-style header value contains the JSON:API media type, ignoring media-type
  * parameters and casing.
+ *
+ * @since 0.1.0
  */
 export const includesJsonApiMediaType = (value: string): boolean => {
   const segments = value
@@ -17,6 +19,8 @@ export const includesJsonApiMediaType = (value: string): boolean => {
  * One media type of an `Accept` or a `Content-Type`: its name in lower case, and its parameters by their name in lower
  * case, without the quotes of a quoted value. The `q` of an `Accept` is among them, although it weighs the entry and
  * says nothing about the media type.
+ *
+ * @since 0.9.0
  */
 export interface IMediaTypeEntry {
   type: string;
@@ -74,6 +78,8 @@ const unquote = (value: string): string =>
  * Reads the media types of an `Accept` or a `Content-Type`, in the order they are written. Unlike
  * {@link includesJsonApiMediaType} it keeps the parameters, and a comma or a semicolon inside a quoted value, such as
  * the URIs of `ext`, does not end the entry.
+ *
+ * @since 0.9.0
  */
 export const parseMediaTypes = (value: string): IMediaTypeEntry[] =>
   splitOutsideQuotes(value, ',').flatMap((entry) => {
@@ -102,6 +108,8 @@ export const parseMediaTypes = (value: string): IMediaTypeEntry[] =>
 
 /**
  * What an application relaxes when it reads the JSON:API media type of a request.
+ *
+ * @since 0.9.0
  */
 export interface IJsonApiMediaTypeRules {
   /**
@@ -117,6 +125,8 @@ export interface IJsonApiMediaTypeRules {
  * - `several`: a `Content-Type` names more than one media type.
  * - `parameter`: the media type has a parameter other than `ext` and `profile`, which is the one named.
  * - `extension`: it asks for the extensions named, and none is supported.
+ *
+ * @since 0.9.0
  */
 export type JsonApiMediaTypeDefect =
   | { reason: 'missing' }
@@ -146,6 +156,8 @@ const findParametersDefect = (
  * Why the `Content-Type` of a request is not the JSON:API media type as a server has to receive it, or `undefined` when
  * it is: alone, and with no parameter other than `profile`.
  *
+ * @since 0.9.0
+ *
  * @see {@link https://jsonapi.org/format/1.1/#content-negotiation-servers}
  */
 export const findJsonApiContentTypeDefect = (
@@ -172,6 +184,8 @@ export const findJsonApiContentTypeDefect = (
  *
  * When no entry can be answered, the reason is the extension if some entry was left to ask for one, and the parameter
  * otherwise.
+ *
+ * @since 0.9.0
  *
  * @see {@link https://jsonapi.org/format/1.1/#content-negotiation-servers}
  */

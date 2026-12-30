@@ -13,6 +13,8 @@ import { replyWithErrors } from './reply-with-errors.js';
 /**
  * The HTTP adapter as this filter reads it — what `HttpAdapterHost` holds: which adapter it is, and the router behind
  * it.
+ *
+ * @since 0.1.0
  */
 export interface IHttpAdapterLike {
   getType(): string;
@@ -148,6 +150,8 @@ const ROUTED_METHODS: Readonly<Record<string, (router: unknown, path: string) =>
 /**
  * Every HTTP method the adapter's live router serves for `path` — the dynamic source for the `Allow` header, so it
  * never drifts from the actual routes.
+ *
+ * @since 0.1.0
  */
 export const allowedMethodsForPath = (adapter: IHttpAdapterLike | undefined, path: string): readonly string[] => {
   const explicit =
@@ -171,6 +175,8 @@ export const allowedMethodsForPath = (adapter: IHttpAdapterLike | undefined, pat
  * allowed ones) — delegate to {@link JsonApiAllExceptionsFilter} for the standard envelope. Registered after the
  * catch-all in `JsonApiModule` (global filters are consulted in reverse registration order, so this one wins for
  * `NotFoundException`).
+ *
+ * @since 0.1.0
  */
 @Catch(NotFoundException)
 export class JsonApiNotFoundExceptionFilter extends JsonApiAllExceptionsFilter {

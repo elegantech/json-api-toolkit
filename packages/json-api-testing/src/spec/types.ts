@@ -8,6 +8,8 @@ import type {
 
 /**
  * A single problem found while validating a value against the JSON:API specification.
+ *
+ * @since 0.1.0
  */
 export interface JsonApiIssue {
   /**
@@ -28,6 +30,8 @@ export interface JsonApiIssue {
 
 /**
  * Options accepted by every validator, assertion and matcher of this package.
+ *
+ * @since 0.1.0
  */
 export interface ValidateOptions {
   /**
@@ -38,6 +42,8 @@ export interface ValidateOptions {
 
 /**
  * Document whose primary data is `null` (e.g. fetching an empty to-one relationship).
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiNullDataDocument {
   data: null;
@@ -48,6 +54,8 @@ export interface IJsonApiNullDataDocument {
 
 /**
  * Document carrying only top-level `meta` information.
+ *
+ * @since 0.1.0
  */
 export interface IJsonApiMetaDocument {
   meta: Record<string, unknown>;
@@ -60,6 +68,8 @@ export interface IJsonApiMetaDocument {
  *
  * Note that JSON:API 1.1 also allows resources identified only by `lid` (client-generated documents); those pass
  * validation but are not representable by the stricter core types, which require `id`.
+ *
+ * @since 0.1.0
  */
 export type JsonApiDocument =
   | JsonApiResponse
@@ -69,6 +79,8 @@ export type JsonApiDocument =
 
 /**
  * A resource identifier object: `type` plus `id` (or `lid` for client-generated resources under JSON:API 1.1).
+ *
+ * @since 0.1.0
  */
 export interface JsonApiResourceIdentifier {
   type: string;

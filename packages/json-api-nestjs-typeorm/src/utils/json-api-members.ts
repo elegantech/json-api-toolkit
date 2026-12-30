@@ -23,6 +23,8 @@ interface IJsonApiObjectShape {
 /**
  * Marks a generated class as an object JSON:API defines: a document, a resource object, a relationship or an
  * identifier. The members it does not declare are ignored.
+ *
+ * @internal
  */
 export const markJsonApiObject = (target: object, nested: IJsonApiObjectShape['nested'] = {}): void => {
   Reflect.defineMetadata(
@@ -35,6 +37,8 @@ export const markJsonApiObject = (target: object, nested: IJsonApiObjectShape['n
 /**
  * Marks a generated class as the `attributes` or the `relationships` of a resource. A field the resource does not have
  * is an error, so only the @-members are ignored.
+ *
+ * @internal
  */
 export const markJsonApiFields = (target: object, nested: IJsonApiObjectShape['nested'] = {}): void => {
   Reflect.defineMetadata(JSON_API_OBJECT_METADATA, { holdsFields: true, nested } satisfies IJsonApiObjectShape, target);
@@ -45,6 +49,8 @@ const readShape = (target: object): IJsonApiObjectShape | undefined =>
 
 /**
  * Whether `target` is a document this package generates, or a class that extends one.
+ *
+ * @internal
  */
 export const isJsonApiDocument = (target: object): boolean => readShape(target) !== undefined;
 
@@ -85,6 +91,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  *   validation to say.
  * - The value of an attribute is data of the application, so nothing inside it is dropped.
  * - A class that extends a generated one keeps the members it declares, and what is inside them is its own.
+ *
+ * @internal
  */
 export const dropIgnoredMembers = (
   value: unknown,

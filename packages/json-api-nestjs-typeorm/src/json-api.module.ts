@@ -25,6 +25,8 @@ import { JsonApiModuleValidationPipe } from '#/pipes/json-api-module-validation.
  *
  * Global, and exporting that token: the incoming-headers guard `@JsonApiController` attaches is instantiated in the
  * application's own modules, and reads the negotiation options from there.
+ *
+ * @since 0.1.0
  */
 @Global()
 @Module({
